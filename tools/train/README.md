@@ -326,3 +326,9 @@ git show HEAD:public/models/piece-classifier.json > public/models/piece-classifi
 bash tools/train/bench-round2.sh after smoke
 bash tools/train/bench-round2.sh after standard
 ```
+
+The 1,280 renders took 29m 55s. Chromium sampling took another 17m 23s
+after resuming from the first 188 boards. The full refit reached two
+epochs in its 30m run and retained epoch one. The final projection fit
+took 2m 22s. See the [round 2 report](../../docs/reports/piece-model-2.md)
+for the candidate comparison and verification measurements.
