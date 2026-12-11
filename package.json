@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Chrome extension - detect chess positions from YouTube videos with computer vision + Stockfish eval",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite build --watch",
     "build": "tsc && vite build",

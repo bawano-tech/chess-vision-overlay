@@ -1,0 +1,27 @@
+:root, :host {
+  --bg: #050A14;
+  --surface: #0B1221;
+  --surface-hover: #111A2E;
+  --rule: rgba(148, 163, 184, .14);
+  --text: #F8FAFC;
+  --subtle: #94A3B8;
+  --muted: #64748B;
+  --accent: #0099FF;
+  --selected: rgba(0, 153, 255, .28);
+  --action: #FFC531;
+  --signal: #22D3EE;
+  --uncertain: #F59E0B;
+  --radius: 10px;
+  --button-radius: 8px;
+  --board-light: #DEE3E6;
+  --board-dark: #8CA2AD;
+  --arrow-1: var(--accent);
+  --arrow-2: var(--signal);
+  --arrow-3: var(--subtle);
+  --arrow-opacity-1: .9;
+  --arrow-opacity-2: .6;
+  --arrow-opacity-3: .45;
+  --eval-white: #fff;
+  --eval-black: #000;
+  --typeface: Nunito, sans-serif;
+}

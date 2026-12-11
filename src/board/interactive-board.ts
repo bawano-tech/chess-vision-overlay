@@ -8,12 +8,11 @@ import 'chessground/assets/chessground.cburnett.css';
 import './pieces.css';
 import { readPosition } from '../panel/chess';
 
-const engineBrushes = [
-  { key: 'p1', color: '#146449', opacity: .94, lineWidth: 13 },
-  { key: 'p2', color: '#246b9a', opacity: .78, lineWidth: 9 },
-  { key: 'p3', color: '#473b84', opacity: .72, lineWidth: 7 },
-];
-const previewBrush = { key: 'preview', color: '#aa5014', opacity: .75, lineWidth: 12 };
+const engineBrushes = [13, 9, 7].map((lineWidth, index) => {
+  const rank = index + 1;
+  return { key: `p${rank}`, color: `var(--arrow-${rank})`,
+    opacity: Number(getComputedStyle(document.documentElement).getPropertyValue(`--arrow-opacity-${rank}`)), lineWidth };
+});
 
 function arrow(uci: string, brush: string): DrawShape {
   return { orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush };
@@ -25,7 +24,7 @@ export class InteractiveBoard {
   private lastMove?: string;
   private position: ReturnType<typeof readPosition>;
   private engineShapes: DrawShape[] = [];
-  private preview: DrawShape | null = null;
+  private preview: DrawShape[] = [];
   private promotion: string | null = null;
 
   constructor(
@@ -44,16 +43,25 @@ export class InteractiveBoard {
     });
     const brushes: DrawBrushes = this.ground.state.drawable.brushes;
     engineBrushes.forEach(brush => { brushes[brush.key] = brush; });
-    brushes[previewBrush.key] = previewBrush;
 
-    // Chessground updates a drawing on animation frames. Resolve the release
-    // square as well so clicks and short drags ending between frames commit.
+    // Engine rows can move the board vertically without resizing it.
+    // Refresh Chessground's cached bounds before it handles the gesture.
+    host.addEventListener('pointerdown', () => this.ground.state.dom.bounds.clear(), true);
+
+    // Chessground processes the drag threshold and drawing destination on
+    // animation frames. A quick mouse release can reach the board first.
     document.addEventListener('mouseup', event => {
-      const current = this.ground.state.drawable.current;
-      if (!current) return;
+      const { drawable, draggable } = this.ground.state;
+      const drag = draggable.current;
+      if (drag && !drag.started &&
+          Math.hypot(event.clientX - drag.origPos[0], event.clientY - drag.origPos[1]) >= draggable.distance) {
+        drag.started = true;
+      }
+      const drawing = drawable.current;
+      if (!drawing) return;
       const square = this.ground.getKeyAtDomPos([event.clientX, event.clientY]);
-      current.mouseSq = square;
-      current.dest = square === current.orig ? undefined : square;
+      drawing.mouseSq = square;
+      drawing.dest = square === drawing.orig ? undefined : square;
     }, true);
 
     picker.addEventListener('click', event => {
@@ -95,8 +103,8 @@ export class InteractiveBoard {
     this.draw();
   }
 
-  previewMove(uci?: string): void {
-    this.preview = uci ? arrow(uci, 'preview') : null;
+  previewLine(line?: import('../shared/contracts').LinePreview): void {
+    this.preview = line?.moves.map(uci => arrow(uci, `p${line.rank}`)) ?? [];
     this.draw();
   }
 
@@ -108,7 +116,7 @@ export class InteractiveBoard {
   }
 
   private draw(): void {
-    this.ground.setAutoShapes(this.preview ? [...this.engineShapes, this.preview] : this.engineShapes);
+    this.ground.setAutoShapes(this.preview.length ? this.preview : this.engineShapes);
   }
 
   private closePromotion(restoreFocus = true): void {

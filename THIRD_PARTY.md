@@ -120,3 +120,11 @@ The five bench sets marked `test` are evaluation-only for this project.
 The replay fixtures contain numerical classifier output and chess position
 labels from the supplied recordings. The recorded video frames and board crops
 remain outside the repository.
+
+## Interface assets
+
+| Component | Licence | Source |
+| --- | --- | --- |
+| Nunito, weights 400, 600 and 700 | SIL Open Font License 1.1 | [Nunito project](https://github.com/googlefonts/nunito), [bundled notice](public/fonts/OFL-NOTICE.txt), [licence](public/fonts/OFL.txt) |
+
+The pawn icon and the SMJ Dynamics mark are supplied project assets.
