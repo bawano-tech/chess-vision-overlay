@@ -190,3 +190,34 @@ it('waits for a settled reading instead of recording a pawn crossing e3 after a 
   expect(settled.current).toEqual({ gameId: '2', ply: 1 });
   expect(settled.games[1].moves.map(move => move.uci)).toEqual(['e2e4']);
 });
+
+// Reported on real YouTube (11 Dec 2026): a speedrun video plays game 1 from Black's side and
+// game 2 from White's side on the same board, with no cut. Game 2 was read mirrored.
+it('re-reads orientation when the next game starts from the other side on the same board', async () => {
+  const { sample } = await setup();
+  const board = new Chess();
+  await sample(0, board.fen(), true);
+  await sample(1, board.move('e4').after, true);
+  await sample(2, board.move('d6').after, true);
+
+  await sample(20, DEFAULT_POSITION, false);
+  const next = await sample(20.13, DEFAULT_POSITION, false);
+  expect(next.games.at(-1)).toMatchObject({ startFen: DEFAULT_POSITION, flipped: false });
+  expect(next.current?.gameId).toBe(next.games.at(-1)!.id);
+});
+
+it('corrects a mirrored mid-game reading from where the pawns stand', async () => {
+  const { sample } = await setup();
+  const board = new Chess();
+  await sample(0, board.fen(), true);
+  await sample(1, board.move('e4').after, true);
+  await sample(2, board.move('d6').after, true);
+
+  const other = new Chess();
+  for (const move of ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3', 'f5', 'd4', 'd6']) other.move(move);
+  await sample(30, other.fen(), false);
+  const read = await sample(30.13, other.fen(), false);
+  const game = read.games.find(g => g.id === read.current?.gameId)!;
+  expect(game.flipped).toBe(false);
+  expect(game.startFen.split(' ')[0]).toBe(other.fen().split(' ')[0]);
+});

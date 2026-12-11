@@ -133,6 +133,20 @@ function coordinateOrientation(board: GrayImage): boolean | undefined {
   return Math.abs(total) >= 0.23 ? total < 0 : undefined;
 }
 
+/** True when reading the board with `flipped` puts nearly every pawn four or more ranks from its
+ * home rank. That happens when the orientation is wrong (for example, a video's next game is shown
+ * from the other side on the same board), and almost never in a real game. */
+export function mirroredByPawns(pieces: ReadonlyArray<PieceCode | null>, flipped: boolean): boolean {
+  let count = 0, advance = 0;
+  pieces.forEach((piece, index) => {
+    if (piece !== 'P' && piece !== 'p') return;
+    const row = flipped ? 7 - (index >> 3) : index >> 3; // 0 is rank 8
+    advance += piece === 'P' ? 6 - row : row - 1;
+    count++;
+  });
+  return count >= 6 && advance >= 3.5 * count;
+}
+
 /** Pawn-direction fallback adapted from fenshot fen.ts (MIT).
  * Copyright (c) 2026 SORTINO LABS S.R.L. (kibitzo.com).
  * Full license in public/models/FENSHOT-LICENSE.txt.
@@ -140,7 +154,7 @@ function coordinateOrientation(board: GrayImage): boolean | undefined {
 export function inferOrientation(probabilities: Float32Array, board?: GrayImage, previous?: boolean, image?: ImageData): boolean {
   const fromCoordinates = board && coordinateOrientation(board);
   if (fromCoordinates !== undefined) return fromCoordinates;
-  if (previous !== undefined) return previous;
+  if (previous !== undefined) return mirroredByPawns(readPieces(probabilities), previous) ? !previous : previous;
   const pieces = readPieces(probabilities);
   const highlight = image && highlightedMove(image, pieces);
   if (highlight && (highlight.to >> 3) !== (highlight.from >> 3) && highlight.piece.toLowerCase() === 'p') {

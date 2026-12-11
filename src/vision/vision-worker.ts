@@ -229,7 +229,7 @@ async function analyze(sample: FrameSample): Promise<void> {
   const previous = tracker.current;
   let orientation = flipped;
   const firstSeen = Math.max(decision.firstSeen, sample.videoTime - 0.6);
-  let opening = readOrientation ? openingOrientation(probabilities) : undefined;
+  let opening = openingOrientation(probabilities);
   if (!early && (usePieceContrast || !triedOpeningContrast)) {
     const orientations = flipOverride === null ? [false, true] : [flipOverride];
     const candidate = orientations.find(flipped => openingContrastNeeded(probabilities, flipped));
@@ -278,7 +278,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     // Retry the whole board while this settled image is available.
     probabilities = await reader.classify(classifierInput());
     if (sample.epoch !== context.epoch) return;
-    opening = readOrientation ? openingOrientation(probabilities) : undefined;
+    opening = openingOrientation(probabilities);
     accepted = read(false);
   }
   measure(timings.classify, performance.now() - classifyAt);
