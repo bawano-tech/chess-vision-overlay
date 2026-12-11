@@ -200,6 +200,15 @@ async function analyze(sample: FrameSample): Promise<void> {
   const previous = tracker.current;
   const turn = tracker.games.length === 0 || uncertain ? inferTurn(crop, probabilities) : undefined;
   const accepted = tracker.read(probabilities, decision.firstSeen, orientation, turn);
+  if (import.meta.env.VITE_BENCH === '1') {
+    // Bench builds record every classified board so tracker fixes can be replayed offline.
+    const pixels = crop.data.slice().buffer;
+    self.postMessage({ type: 'record', record: {
+      videoTime: sample.videoTime, firstSeen: decision.firstSeen, squares: decision.squares,
+      width: crop.width, height: crop.height, pixels, probabilities: Array.from(probabilities),
+      orientation, turn: turn ?? null, accepted, retryFull, previous: previous ?? null, current: tracker.current ?? null,
+    } }, { transfer: [pixels] });
+  }
   uncertain = !accepted;
   retryFull = !accepted;
   if (accepted) {

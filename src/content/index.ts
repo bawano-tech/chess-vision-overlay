@@ -101,6 +101,8 @@ class Capture {
       }
     } else if (data?.type === 'cbv:bench-snapshot') {
       emitBenchSnapshot(data.snapshot as VisionSnapshot);
+    } else if (data?.type === 'cbv:bench-record' && import.meta.env.VITE_BENCH === '1') {
+      window.postMessage({ source: 'cbv-bench-record', record: data.record }, '*', [data.record.pixels]);
     }
   };
 

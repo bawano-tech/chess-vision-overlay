@@ -63,7 +63,8 @@ window.addEventListener('message', (event) => {
 worker.onmessage = ({ data }: MessageEvent<
   { type: 'snapshot'; message: WorkerSnapshot } |
   { type: 'done'; sequence: number } |
-  { type: 'error'; message: string }
+  { type: 'error'; message: string } |
+  { type: 'record'; record: unknown }
 >) => {
   if (data.type === 'done') {
     if (pending === data.sequence) pending = undefined;
@@ -72,6 +73,13 @@ worker.onmessage = ({ data }: MessageEvent<
   }
   if (data.type === 'error') {
     console.error('Chess Board Vision:', data.message);
+    return;
+  }
+  if (data.type === 'record') {
+    if (import.meta.env.VITE_BENCH === '1') {
+      const record = (data as unknown as { record: { pixels: ArrayBuffer } }).record;
+      window.parent.postMessage({ type: 'cbv:bench-record', record }, parentOrigin, [record.pixels]);
+    }
     return;
   }
   const { epoch, snapshot, burst, still, changed } = data.message;
