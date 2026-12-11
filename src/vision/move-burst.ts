@@ -76,7 +76,6 @@ export function searchMoveBurst<T>(
       const expected = PIECE_CLASSES[tiles[from ^ 56]];
       const color = expected && expected === expected.toUpperCase() ? 'white' : 'black';
       const fixed = expected && position.turn === color && role === charToRole(expected);
-      if (fixed) continue;
       for (const to of position.dests(from, ctx)) {
         const move = { from, to };
         const castle = castlingSide(position, move);
@@ -90,7 +89,12 @@ export function searchMoveBurst<T>(
             (rook === undefined || !targets.has(rook)) && (capture === undefined || !targets.has(capture))) continue;
         const target = PIECE_CLASSES[tiles[destination ^ 56]];
         const targetColor = target && target === target.toUpperCase() ? 'white' : 'black';
-        const promotion = role === 'pawn' && (to >> 3) % 7 === 0;
+        const rank = to >> 3;
+        const promotion = role === 'pawn' && (rank === 0 || rank === 7);
+        // Two same-colour pieces can trade responsibility for a square. The
+        // first one lands on an observed destination and another refills it.
+        if (fixed && (remaining < 3 || !targets.has(destination) || target !== expected ||
+            ![...position.board.pieces(position.turn, role)].some(square => targets.has(square)))) continue;
         // A piece arriving on a square where it cannot stay needs another
         // turn of its own or a reply of the other colour to capture it.
         const stays = target && position.turn === targetColor && (promotion || role === charToRole(target));

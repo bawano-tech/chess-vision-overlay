@@ -81,3 +81,19 @@ it('marks a mid-game turn provisional until the first observed move', () => {
   expect(tracker.games[0].startTurnKnown).toBe(true);
   expect(tracker.games[0].startFen.split(' ')[1]).toBe('b');
 });
+
+it('recovers the standard-28 burst when a second knight refills the first source', () => {
+  const board = new Chess('r1b2rk1/2p2ppp/Pn1qpn2/4N3/3P4/4P3/1P1NBPPP/R2Q1RK1 b - - 4 13');
+  const tracker = new GameTracker();
+  tracker.read(reading(board, true), 14, true, 'b');
+  for (const [ply, move] of ['Nbd5', 'Ndc4', 'Qe7'].entries()) {
+    board.move(move);
+    expect(tracker.read(reading(board, true), 15 + ply, true)).toBe(true);
+  }
+  for (const move of ['Nc6', 'Qd7', 'N4e5']) board.move(move);
+  expect(tracker.read(reading(board, true), 23.3, true, 'b', {
+    highlights: [highlight(board, true)],
+  })).toBe(true);
+  expect(tracker.games).toHaveLength(1);
+  expect(tracker.games[0].moves.slice(3).map(move => move.san)).toEqual(['Nc6', 'Qd7', 'N4e5']);
+});

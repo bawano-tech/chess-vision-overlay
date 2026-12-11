@@ -230,7 +230,7 @@ export class GameTracker {
         }
       });
       const best = choose(bursts.candidates);
-      if (bursts.exhausted) {
+      if (bursts.exhausted || (best && highlights.length && !matchesHighlight(best.line.at(-1)!.lan))) {
         reachableBurst = true;
         return;
       }
