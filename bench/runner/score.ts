@@ -43,7 +43,7 @@ const moveWindow = 2;
 const startWindow = 4;
 const positionKey = (fen: string) => fen.trim().split(/\s+/).slice(0, 4).join(' ');
 const samePosition = (a: string, b: string) => positionKey(a) === positionKey(b);
-const moveKey = (move: TrackedMove) => JSON.stringify([move.uci, positionKey(move.fenAfter)]);
+const moveKey = (move: TrackedMove) => JSON.stringify([move.videoTime, move.uci, positionKey(move.fenAfter)]);
 
 interface GameHistory {
   latest: TrackedGame;
@@ -56,10 +56,10 @@ function collectGames(observations: Observation[]) {
     for (const game of snapshot.games) {
       const history = games.get(game.id) ?? { latest: game, firstSeen: new Map<string, number>() };
       history.latest = game;
-      game.moves.forEach((move, index) => {
-        const key = `${index}:${moveKey(move)}`;
+      for (const move of game.moves) {
+        const key = moveKey(move);
         if (!history.firstSeen.has(key)) history.firstSeen.set(key, time);
-      });
+      }
       games.set(game.id, history);
     }
   }
@@ -111,7 +111,7 @@ function alignMoves(expected: TruthMove[], history: GameHistory | undefined, gam
     const truth = pair.left === undefined ? undefined : expected[pair.left];
     const tracked = pair.right === undefined ? undefined : reported[pair.right];
     if (!tracked) return { game, outcome: 'missed', truth };
-    const firstSeen = history?.firstSeen.get(`${pair.right}:${moveKey(tracked)}`);
+    const firstSeen = history?.firstSeen.get(moveKey(tracked));
     if (!truth) return { game, outcome: 'extra', tracked, firstSeen };
     if (!exact(truth, tracked)) return { game, outcome: 'wrong', truth, tracked, firstSeen };
     return { game, outcome: 'correct', truth, tracked, firstSeen,

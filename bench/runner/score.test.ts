@@ -34,6 +34,16 @@ describe('video scoring', () => {
     expect(score.moves.map(move => move.latencyMs)).toEqual([200, 400]);
   });
 
+  it('retains the first appearance when an earlier false move is removed', () => {
+    const earlier = { ...tracked.moves[0], uci: 'a1a2', videoTime: 1 };
+    const reported = tracked.moves.slice(0, 1);
+    const score = scoreVideo(truth, [
+      observation(2.2, [{ ...tracked, moves: [earlier, ...reported] }]),
+      observation(2.6, [{ ...tracked, moves: reported }]),
+    ]);
+    expect(score.moves[0]).toMatchObject({ outcome: 'correct', firstSeen: 2.2, latencyMs: 200 });
+  });
+
   it('scores missed, wrong and extra moves independently', () => {
     const moves = [
       { ...tracked.moves[0], uci: 'a1a2', fenAfter: startFen },

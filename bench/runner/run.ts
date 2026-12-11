@@ -105,10 +105,22 @@ async function play(page: Page, url: string, scenario: Scenario, truth: Truth, s
     video.playbackRate = speed;
     void video.play().catch(error => { window.benchProbe.error = String(error); });
   }, { src: `/videos/${scenario.name}.mp4`, speed });
-  await page.waitForFunction(() => {
-    const probe = window.benchProbe;
-    return probe.ended || probe.error !== null;
-  }, undefined, { polling: 100, timeout: (truth.duration / speed + 35) * 1000 });
+  try {
+    await page.waitForFunction(() => {
+      const probe = window.benchProbe;
+      return probe.ended || probe.error !== null;
+    }, undefined, { polling: 100, timeout: (truth.duration / speed + 90) * 1000 });
+  } catch (error) {
+    const status = await page.evaluate(() => {
+      const video = document.querySelector('video')!;
+      return {
+        time: video.currentTime, duration: video.duration, paused: video.paused, ended: video.ended,
+        readyState: video.readyState, networkState: video.networkState, playbackRate: video.playbackRate,
+        frames: video.getVideoPlaybackQuality().totalVideoFrames, snapshots: window.benchProbe.observations.length,
+      };
+    }).catch(() => null);
+    throw new Error(`Playback did not finish for ${scenario.name}. Media state ${JSON.stringify(status)}`, { cause: error });
+  }
   // Allow the postMessage from an end-of-media update to reach the page listener.
   return page.evaluate(async () => {
     await new Promise(resolve => setTimeout(resolve, 50));
