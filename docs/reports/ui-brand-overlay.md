@@ -4,7 +4,7 @@
 
 Chess Board Vision uses the supplied pawn icons, the original white SMJ Dynamics mark, and local Nunito with its SIL Open Font License. Dark and blue-grey are the defaults. The existing theme, board colours, pieces, evaluation, and engine preferences are still available in Settings.
 
-Explore starts folded and saves the open choice locally. Opening it manually pins the displayed position. Opening a new panel with that saved choice starts with the board expanded and following the video. Back to video resumes tracking and keeps the board open. Clicking a video move seeks to its timestamp and resumes following with the board still open if it was open. Clicking an engine line plays its first move on the explore board.
+Explore starts folded and saves the open choice locally. Opening it manually pins the displayed position. Opening a new panel with that saved choice starts with the board expanded and following the video. Back to video resumes tracking and keeps the board open. Clicking a video move seeks to its timestamp and resumes following with the board still open if it was open. Clicking an engine line plays its first move on the explore board. A compact opening row stays pinned while the move history follows the current move. An opening row with an inline variation scrolls with the history so a long variation cannot cover later moves.
 
 Video arrows and the video eval bar start off. The video arrow count defaults to three. A live engine-line preview replaces the regular video arrows with up to three numbered moves. Preview uses the open explore board when the video overlay cannot apply to the position being analysed. The overlay uses the recorded game's orientation. The header Flip affects the explore board only.
 
@@ -14,11 +14,11 @@ Chess Board Vision analyses recorded YouTube videos. The content script checks f
 
 ## Engine and lifecycle
 
-One offscreen document hosts Stockfish and reuses a search worker for each eligible tab. The panel and the video share that tab's engine. The background sends video results only for the published position and discards results from older searches. Background searches use a 150 ms UCI move-time budget. The panel keeps its existing continuous search and engine settings.
+One offscreen document hosts Stockfish and reuses a search worker for each eligible tab. The panel and the video share that tab's engine. The background sends video results only for the published position and discards results from older searches. The side panel searches each position to depth 22 or five seconds, whichever comes first. Automatic panel analysis uses half the available logical CPUs, rounded down, with one to four threads. Overlay-only analysis uses 300 ms and at most two threads. The configured thread and hash settings cap resource use.
 
-The default isolated package ran Stockfish 17.1 Lite WASM Multithreaded. Packaged Playwright inspected the offscreen worker and its four pthreads during panel analysis. With the isolation policies removed, it observed the Lite Single worker and zero pthreads. Automatic background analysis requests two threads when isolated. With the panel closed and no eligible position to analyse, searches stop and a browser alarm closes the offscreen document after 60 seconds of idle time. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
+The default isolated package ran Stockfish 17.1 Lite WASM Multithreaded. Packaged Playwright inspected the offscreen worker and its configured pthreads during panel analysis. With the isolation policies removed, it observed the Lite Single worker and zero pthreads. Automatic background analysis requests two threads when isolated. With the panel closed and no eligible position to analyse, searches stop and a browser alarm closes the offscreen document after 60 seconds of idle time. [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen)
 
-### Panel timing
+### Initial panel timing
 
 The packaged 520 px test replayed the same Opera Game positions as the earlier panel report. Board timing runs from snapshot receipt to the animation frame after the board update. The new engine timings start when the offscreen document receives the FEN. The browser build and host load differ across samples. [Earlier panel measurements](panel-engine.md)
 
@@ -34,7 +34,7 @@ Publish position confidence independently of playback state and distinguish boar
 
 ## Smoke benchmark
 
-Chromium headless at 1× on the six-CPU AMD EPYC server. Each setting used all four smoke clips and its own extension-unloaded control. The runner's page median measures the capture path.
+The initial branding and overlay build was benchmarked in Chromium headless at 1× on the six-CPU AMD EPYC server. Each setting used all four smoke clips and its own extension-unloaded control. The runner's page median measures the capture path.
 
 | Run | Correct moves | Tracker page ms/sample | Long tasks, extension / control | Frames dropped, extension / control | Dropped change |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -61,12 +61,13 @@ The original runner artifacts are under `bench/out`. The report timestamps are `
 | Explore board open | [Exploring](ui-brand-overlay/360-exploring.png) | [Exploring](ui-brand-overlay/480-exploring.png) |
 | Settings | [Settings](ui-brand-overlay/360-settings.png) | [Settings](ui-brand-overlay/480-settings.png) |
 | No YouTube video tab | [Empty state](ui-brand-overlay/360-empty.png) | [Empty state](ui-brand-overlay/480-empty.png) |
+| Live stream |  | [Recorded-video notice](ui-brand-overlay/480-live-stream.png) |
 
 [Normal overlay on smoke-01](ui-brand-overlay/overlay-normal.png) and [flipped overlay on smoke-02](ui-brand-overlay/overlay-flipped.png) show the real tracker and Stockfish results on paused bench footage with no panel open. Each frame has the optional evaluation bar enabled.
 
 ## Verification
 
-The 89 unit tests and nine packaged Playwright tests passed. Type checking, the production build, and the brand checker passed. The browser tests cover saved folding, panel-only orientation, drag and promotion, live and explored analysis, closed-shadow placement and resize alignment, keyboard preview, and analysis with a closed panel.
+The 96 unit tests include live detection, the no-capture check, and the engine budgets. All 11 packaged Playwright tests passed. They check that switching to a live stream removes the overlay and stops the engine worker, the live-stream notice, the first and selected rows in a scrolled move history, saved folding, drag and promotion, and the video overlay. Type checking and the production build passed. The production package contains the full project GPL-3.0 text, Stockfish’s `engine/Copying.txt`, and fenshot’s `models/FENSHOT-LICENSE.txt`. The manifest describes recorded videos and uses the existing YouTube host permissions.
 
 ## Reproduce
 
