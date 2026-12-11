@@ -36,6 +36,7 @@ it.each([
   { name: 'standard-16', prefix: ['e4', 'g6', 'Nf3'], burst: ['Bg7', 'c3', 'd6'], flipped: true },
   { name: 'standard-08', prefix: ['d4', 'Nc6', 'e3'], burst: ['d5', 'Bd3', 'Bf5'], flipped: true },
   { name: 'standard-20', prefix: ['g3', 'c5', 'Bg2'], burst: ['e6', 'd4', 'd5'], flipped: true },
+  { name: 'standard-28', prefix: ['d4', 'd5', 'c4'], burst: ['dxc4', 'Nf3', 'Nf6'], flipped: true },
   { name: 'standard-29', prefix: ['e4', 'e6', 'd4'], burst: ['c5', 'Nf3', 'cxd4', 'Nxd4'], flipped: false },
 ])('keeps the game through the rapid $name sequence', ({ prefix, burst, flipped }) => {
   const { board, tracker } = opening(prefix, flipped);
@@ -96,4 +97,36 @@ it('recovers the standard-28 burst when a second knight refills the first source
   })).toBe(true);
   expect(tracker.games).toHaveLength(1);
   expect(tracker.games[0].moves.slice(3).map(move => move.san)).toEqual(['Nc6', 'Qd7', 'N4e5']);
+});
+
+it('combines the moving knight observation and final queen highlight across four standard-28 plies', () => {
+  const board = new Chess('r1b2rk1/2p2ppp/Pn1qpn2/4N3/3P4/4P3/1P1NBPPP/R2Q1RK1 b - - 4 13');
+  const tracker = new GameTracker();
+  tracker.read(reading(board, true), 14, true, 'b');
+  for (const [ply, move] of ['Nbd5', 'Ndc4', 'Qe7'].entries()) {
+    board.move(move);
+    expect(tracker.read(reading(board, true), 15 + ply, true)).toBe(true);
+  }
+
+  board.move('Nc6');
+  // The animation flag blocks an immediate update, but the next endpoint can
+  // corroborate this exact intermediate position.
+  expect(tracker.read(reading(board, true), 22.65, true, undefined, {
+    transitionOnly: true, movingSquares: [35, 45],
+  })).toBe(false);
+  for (const move of ['Qd7', 'N4e5', 'Qd6']) board.move(move);
+  // A direct ...Qd6 gives the same piece placement in three plies, but the
+  // final pink highlight shows d7–d6 and confirms that Black moved last.
+  expect(tracker.read(reading(board, true), 24.7, true, 'w', {
+    highlights: [highlight(board, true)],
+  })).toBe(true);
+
+  board.move('Qa4');
+  expect(tracker.read(reading(board, true), 27.1, true, 'b', {
+    highlights: [highlight(board, true)],
+  })).toBe(true);
+  expect(tracker.games).toHaveLength(1);
+  expect(tracker.games[0].moves.slice(3).map(move => move.san))
+    .toEqual(['Nc6', 'Qd7', 'N4e5', 'Qd6', 'Qa4']);
+  expect(tracker.games[0].moves[3].videoTime).toBe(22.65);
 });
