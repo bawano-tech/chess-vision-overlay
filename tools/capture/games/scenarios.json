@@ -1,0 +1,6 @@
+{
+  "demo": [
+    { "name": "legals-mate", "canvas": [1920, 1080] },
+    { "name": "opera-game", "canvas": [1920, 1080] }
+  ]
+}

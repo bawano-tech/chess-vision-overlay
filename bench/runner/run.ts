@@ -165,6 +165,7 @@ function signed(num: number | null, digits: number): string {
 async function run() {
   const { values } = parseArgs({ options: {
     suite: { type: 'string', default: 'smoke' }, videos: { type: 'string' }, speed: { type: 'string', default: '1' },
+    'scenario-file': { type: 'string', default: join(root, 'bench/data/scenarios.json') },
     phases: { type: 'string' }, trace: { type: 'boolean' },
     oracle: { type: 'boolean' }, 'oracle-delay-ms': { type: 'string', default: '0' },
     'oracle-error-rate': { type: 'string', default: '0' }, headed: { type: 'boolean' },
@@ -175,14 +176,15 @@ async function run() {
   const errors = Number(values['oracle-error-rate']);
   const oracle = Boolean(values.oracle);
   const phasesMs = parseCapturePhases(values.phases);
-  if (!['smoke', 'standard'].includes(suite) || ![1, 2].includes(speed) ||
+  if (!/^[\w-]+$/.test(suite) || ![1, 2].includes(speed) ||
       !Number.isFinite(delay) || delay < 0 || !Number.isFinite(errors) || errors < 0 || errors > 1) {
-    throw new Error('Use --suite smoke|standard, --speed 1|2, --oracle-delay-ms >=0, and --oracle-error-rate 0–1');
+    throw new Error('Use a named --suite, --speed 1|2, --oracle-delay-ms >=0, and --oracle-error-rate 0–1');
   }
   if (!oracle && (delay || errors)) throw new Error('Oracle delay and errors require --oracle');
   if (oracle && phasesMs.some(phase => phase !== 0)) throw new Error('Capture phases require the vision extension');
-  const suites: Record<string, Scenario[]> = JSON.parse(await readFile(join(root, 'bench/data/scenarios.json'), 'utf8'));
+  const suites: Record<string, Scenario[]> = JSON.parse(await readFile(values['scenario-file']!, 'utf8'));
   const all = suites[suite];
+  if (!Array.isArray(all)) throw new Error(`Unknown suite: ${suite}`);
   const selection = new Set(values.videos?.split(',') ?? all.map(scenario => scenario.name));
   const scenarios = all.filter(scenario => selection.delete(scenario.name));
   if (selection.size) throw new Error(`Unknown videos in ${suite}: ${[...selection].join(', ')}`);
