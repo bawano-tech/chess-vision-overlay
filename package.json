@@ -7,7 +7,8 @@
     "dev": "vite build --watch",
     "build": "tsc && vite build",
     "test": "vitest run",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "bench": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench/runner/run.ts"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.30",

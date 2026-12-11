@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { defineConfig } from 'vite';
-import manifest from './manifest.json';
+import baseManifest from './manifest.json';
 
 const require = createRequire(import.meta.url);
 const stockfishRoot = dirname(require.resolve('stockfish/package.json'));
@@ -27,7 +27,27 @@ if (typeof globalWithFile.File === 'undefined') {
 export default defineConfig(async () => {
   const { crx } = await import('@crxjs/vite-plugin');
 
+  const bench = process.env.BENCH === '1';
+  const oracle = bench && process.env.CBV_BENCH_ORACLE === '1';
+  const loopback = ['http://127.0.0.1/*', 'http://localhost/*'];
+  const manifest = bench ? {
+    ...baseManifest,
+    host_permissions: [...baseManifest.host_permissions, ...loopback],
+    content_scripts: [
+      ...baseManifest.content_scripts.map(script => ({ ...script, matches: oracle ? script.matches : [...script.matches, ...loopback] })),
+      {
+        matches: loopback,
+        js: ['bench/runner/extension-ready.ts', ...(oracle ? ['bench/runner/oracle.ts'] : [])],
+        css: [],
+      },
+    ],
+    web_accessible_resources: baseManifest.web_accessible_resources.map(resource => ({
+      ...resource, matches: [...resource.matches, ...loopback],
+    })),
+  } : baseManifest;
+
   return {
+    define: { 'import.meta.env.VITE_BENCH': JSON.stringify(bench ? '1' : '0') },
     plugins: [
       crx({ manifest }),
       {
@@ -59,8 +79,9 @@ export default defineConfig(async () => {
       },
     ],
     build: {
-      outDir: 'dist',
+      outDir: bench ? process.env.CBV_BENCH_DIST ?? 'dist' : 'dist',
       emptyOutDir: true,
+      reportCompressedSize: !bench,
       target: 'es2022',
     },
     publicDir: false,
