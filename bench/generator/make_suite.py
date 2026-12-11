@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from paths import DATA, OUT
@@ -23,10 +24,10 @@ def encode_sections(scenario, sections, renderer, root):
     name = scenario["name"]
     width, height = scenario["canvas"]
     fps = scenario["fps"]
-    temp = root / f"{name}.tmp.mp4"
     video = root / f"{name}.mp4"
-    truth_temp = root / f"{name}.truth.tmp"
-    try:
+    with TemporaryDirectory(prefix=f".{name}-", dir=root) as staging:
+        temp = Path(staging) / "video.mp4"
+        truth_temp = Path(staging) / "truth.json"
         # Clock the pipe in video frames so encoder speed cannot affect truth.
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1",
                    "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", f"{width}x{height}",
@@ -56,9 +57,6 @@ def encode_sections(scenario, sections, renderer, root):
         temp.replace(video)
         truth_temp.replace(root / f"{name}.truth.json")
         return name, video.stat().st_size
-    finally:
-        temp.unlink(missing_ok=True)
-        truth_temp.unlink(missing_ok=True)
 
 
 def main():
