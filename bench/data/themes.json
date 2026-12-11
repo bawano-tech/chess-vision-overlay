@@ -1,0 +1,12 @@
+{
+  "lichess-brown": ["#f0d9b5", "#b58863"],
+  "lichess-blue": ["#dee3e6", "#8ca2ad"],
+  "lichess-green": ["#ffffdd", "#86a666"],
+  "club-green": ["#eeeed2", "#769656"],
+  "wood": ["#e6be8a", "#98653d"],
+  "grey": ["#e4e6eb", "#87919d"],
+  "purple": ["#e8d8f4", "#9177aa"],
+  "sand": ["#fff0c8", "#c7a364"],
+  "rose": ["#f0d8d1", "#af7476"],
+  "teal": ["#d9ece7", "#537e79"]
+}

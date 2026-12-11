@@ -26,17 +26,29 @@ if (typeof globalWithFile.File === 'undefined') {
 
 export default defineConfig(async ({ mode }) => {
   const { crx } = await import('@crxjs/vite-plugin');
-  const bench = (process.env.VITE_BENCH ?? loadEnv(mode, process.cwd(), 'VITE_').VITE_BENCH) === '1';
-  const config = structuredClone(manifest);
+  // Bench builds: BENCH=1 (bench runner) or VITE_BENCH=1. CBV_BENCH_ORACLE=1 swaps the
+  // vision pipeline on loopback pages for the bench's perfect-answer oracle.
+  const bench = process.env.BENCH === '1' ||
+    (process.env.VITE_BENCH ?? loadEnv(mode, process.cwd(), 'VITE_').VITE_BENCH) === '1';
+  const oracle = bench && process.env.CBV_BENCH_ORACLE === '1';
+  const config = structuredClone(manifest) as typeof manifest & {
+    content_scripts: { matches: string[]; js: string[]; css?: string[] }[];
+  };
   config.web_accessible_resources[0].resources = ['src/vision/frame.html'];
   if (bench) {
-    const matches = ['http://localhost/*', 'http://127.0.0.1/*'];
-    config.host_permissions.push(...matches);
-    config.content_scripts[0].matches.push(...matches);
-    config.web_accessible_resources[0].matches.push(...matches);
+    const loopback = ['http://127.0.0.1/*', 'http://localhost/*'];
+    config.host_permissions.push(...loopback);
+    if (!oracle) config.content_scripts[0].matches.push(...loopback);
+    config.content_scripts.push({
+      matches: loopback,
+      js: ['bench/runner/extension-ready.ts', ...(oracle ? ['bench/runner/oracle.ts'] : [])],
+      css: [],
+    });
+    config.web_accessible_resources[0].matches.push(...loopback);
   }
 
   return {
+    define: { 'import.meta.env.VITE_BENCH': JSON.stringify(bench ? '1' : '0') },
     plugins: [
       crx({ manifest: config as Parameters<typeof crx>[0]['manifest'] }),
       {

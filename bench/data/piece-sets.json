@@ -1,0 +1,102 @@
+{
+  "revision": "17d49ab414179ed1749b31caf644412992ede871",
+  "licenceNotes": "https://github.com/lichess-org/lila/blob/17d49ab414179ed1749b31caf644412992ede871/COPYING.md",
+  "sets": [
+    {
+      "name": "cburnett",
+      "author": "Colin M. L. Burnett",
+      "licence": "GPL-2.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "mono",
+      "author": "Thibault Duplessis and Colin M. L. Burnett",
+      "licence": "GPL-2.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "merida",
+      "author": "Armando Hernandez Marroquin",
+      "licence": "GPL-2.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "letter",
+      "author": "usolando",
+      "licence": "AGPL-3.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "pirouetti",
+      "author": "pirouetti",
+      "licence": "AGPL-3.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "shapes",
+      "author": "flugsio",
+      "licence": "CC-BY-SA-4.0",
+      "split": "train"
+    },
+    {
+      "name": "pixel",
+      "author": "therealqtpi",
+      "licence": "AGPL-3.0-or-later",
+      "split": "train"
+    },
+    {
+      "name": "rhosgfx",
+      "author": "RhosGFX",
+      "licence": "CC0-1.0",
+      "split": "train"
+    },
+    {
+      "name": "fantasy",
+      "author": "Maurizio Monge",
+      "licence": "MIT",
+      "split": "train"
+    },
+    {
+      "name": "spatial",
+      "author": "Maurizio Monge",
+      "licence": "MIT",
+      "split": "train"
+    },
+    {
+      "name": "celtic",
+      "author": "Maurizio Monge",
+      "licence": "MIT",
+      "split": "train"
+    },
+    {
+      "name": "chessnut",
+      "author": "Alexis Luengas",
+      "licence": "Apache-2.0",
+      "split": "test"
+    },
+    {
+      "name": "kiwen-suwi",
+      "author": "neverRare",
+      "licence": "CC-BY-4.0",
+      "split": "test"
+    },
+    {
+      "name": "mpchess",
+      "author": "Maxime Chupin",
+      "licence": "GPL-3.0-or-later",
+      "split": "test"
+    },
+    {
+      "name": "firi",
+      "author": "James Faure",
+      "licence": "CC-BY-4.0",
+      "split": "test"
+    },
+    {
+      "name": "california",
+      "author": "Jerry S.",
+      "licence": "CC-BY-NC-SA-4.0",
+      "split": "test"
+    }
+  ]
+}
