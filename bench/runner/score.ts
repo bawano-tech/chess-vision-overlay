@@ -1,4 +1,4 @@
-import type { TrackedGame, TrackedMove, VideoRect, VisionSnapshot } from '../../src/shared/contracts';
+import type { TrackedGame, TrackedMove, VideoRect, VisionPerf, VisionSnapshot } from '../../src/shared/contracts';
 
 export interface TruthMove {
   uci: string;
@@ -126,7 +126,7 @@ function currentFen(snapshot?: VisionSnapshot) {
   return ply === 0 ? game?.startFen : game?.moves[ply - 1]?.fenAfter;
 }
 
-function wrongPositionSeconds(truth: Truth, observations: Observation[]) {
+function positionErrors(truth: Truth, observations: Observation[]) {
   const boundaries = [0, truth.duration, ...observations.map(entry => entry.time)];
   for (const game of truth.games) {
     boundaries.push(game.startTime, game.endTime ?? truth.duration);
@@ -134,7 +134,8 @@ function wrongPositionSeconds(truth: Truth, observations: Observation[]) {
   }
   truth.noBoard.forEach(({ startTime, endTime }) => boundaries.push(startTime, endTime));
   const times = [...new Set(boundaries.filter(time => time >= 0 && time <= truth.duration))].sort((a, b) => a - b);
-  let snapshot, observationIndex = 0, gameIndex = -1, moveIndex = -1, seconds = 0;
+  let snapshot, observationIndex = 0, gameIndex = -1, moveIndex = -1;
+  let seconds = 0, streak = 0, longest = 0;
   for (let i = 0; i < times.length - 1; i++) {
     const time = times[i];
     while (observations[observationIndex]?.time <= time) snapshot = observations[observationIndex++].snapshot;
@@ -144,22 +145,49 @@ function wrongPositionSeconds(truth: Truth, observations: Observation[]) {
     }
     const game = truth.games[gameIndex];
     if (!game || time >= (game.endTime ?? truth.duration) ||
-        truth.noBoard.some(gap => time >= gap.startTime && time < gap.endTime)) continue;
+        truth.noBoard.some(gap => time >= gap.startTime && time < gap.endTime)) {
+      streak = 0;
+      continue;
+    }
     while (game.moves[moveIndex + 1]?.time <= time) moveIndex++;
     const move = game.moves[moveIndex];
-    if (move && time < move.time + 1) continue;
     const fen = currentFen(snapshot);
-    if (!fen || !samePosition(fen, move?.fenAfter ?? game.startFen)) seconds += times[i + 1] - time;
+    if (fen && samePosition(fen, move?.fenAfter ?? game.startFen)) {
+      streak = 0;
+      continue;
+    }
+    const interval = times[i + 1] - time;
+    streak += interval;
+    longest = Math.max(longest, streak);
+    if (!move || time >= move.time + 1) seconds += interval;
   }
-  return Math.round(seconds * 1000) / 1000;
+  return {
+    wrongPositionSeconds: Math.round(seconds * 1000) / 1000,
+    longestWrongPositionSeconds: Math.round(longest * 1000) / 1000,
+  };
+}
+
+function median(sorted: number[]) {
+  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+
+export function summarizeVisionPerf(observations: Observation[]) {
+  const values = observations.filter(({ snapshot }) => snapshot.state === 'tracking')
+    .map(({ snapshot }) => snapshot.perf);
+  if (!values.length) return null;
+  const fields: (keyof VisionPerf)[] = [
+    'samplesPerSecond', 'pageMsPerSample', 'boardMs', 'classifyMs', 'latencyMs',
+  ];
+  return Object.fromEntries(fields.map(field => {
+    const readings = values.map(perf => perf[field]).filter(Number.isFinite).sort((a, b) => a - b);
+    return [field, readings.length ? median(readings) : null];
+  })) as Record<keyof VisionPerf, number | null>;
 }
 
 function latencySummary(moves: MoveResult[]) {
   const values = moves.flatMap(move => move.latencyMs === undefined ? [] : [move.latencyMs]).sort((a, b) => a - b);
   if (!values.length) return { p50: null, p95: null, max: null };
-  const lower = values[Math.floor((values.length - 1) / 2)];
-  const upper = values[Math.floor(values.length / 2)];
-  return { p50: Math.round((lower + upper) / 2), p95: values[Math.ceil(values.length * 0.95) - 1],
+  return { p50: Math.round(median(values)), p95: values[Math.ceil(values.length * 0.95) - 1],
     max: values[values.length - 1] };
 }
 
@@ -195,7 +223,7 @@ export function scoreVideo(truth: Truth, observations: Observation[]) {
     }
   }
   const jumpsTotal = truth.games.filter(game => game.kind === 'jump').length;
-  return { ...moveSummary(moves), moves, wrongPositionSeconds: wrongPositionSeconds(truth, timeline),
+  return { ...moveSummary(moves), moves, ...positionErrors(truth, timeline),
     gamesDetected, gamesTotal: truth.games.length - jumpsTotal, jumpsDetected, jumpsTotal,
     flipsCorrect, flipsTotal: truth.games.length };
 }
@@ -206,6 +234,7 @@ export function aggregateScores(scores: ReturnType<typeof scoreVideo>[]) {
   return {
     ...moveSummary(scores.flatMap(score => score.moves)),
     wrongPositionSeconds: Math.round(sum('wrongPositionSeconds') * 1000) / 1000,
+    longestWrongPositionSeconds: Math.max(0, ...scores.map(score => score.longestWrongPositionSeconds)),
     gamesDetected: sum('gamesDetected'), gamesTotal: sum('gamesTotal'),
     jumpsDetected: sum('jumpsDetected'), jumpsTotal: sum('jumpsTotal'),
     flipsCorrect: sum('flipsCorrect'), flipsTotal: sum('flipsTotal'),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VisionSnapshot } from '../../src/shared/contracts';
-import { scoreVideo, type Truth, type Observation } from './score';
+import { scoreVideo, summarizeVisionPerf, type Truth, type Observation } from './score';
 
 const startFen = '8/8/8/8/8/1k6/8/K7 w - - 0 1';
 const first = { uci: 'a1b1', san: 'Kb1', fenAfter: '8/8/8/8/8/1k6/8/1K6 b - - 1 1', time: 2 };
@@ -65,6 +65,27 @@ describe('video scoring', () => {
     const cut = { ...truth, noBoard: [{ startTime: 6, endTime: 8 }] };
     expect(scoreVideo(cut, [observation(0, [])]).wrongPositionSeconds).toBe(4);
     expect(scoreVideo(cut, [observation(0, [{ ...tracked, moves: [] }])]).wrongPositionSeconds).toBe(2);
+  });
+
+  it('measures a continuous mismatch through rapid move grace periods', () => {
+    const rapid = { ...truth, duration: 4, games: [{ ...game, moves: [first, { ...second, time: 2.3 }] }] };
+    const score = scoreVideo(rapid, [
+      observation(0, [{ ...tracked, moves: [] }]),
+      observation(3.2),
+    ]);
+    expect(score).toMatchObject({ wrongPositionSeconds: 0, longestWrongPositionSeconds: 1.2 });
+  });
+
+  it('summarizes tracker rolling performance while the board is tracked', () => {
+    const samples = [1, 2, 9].map(pageMsPerSample => {
+      const reading = observation(0);
+      reading.snapshot.perf.pageMsPerSample = pageMsPerSample;
+      return reading;
+    });
+    const waiting = observation(0);
+    waiting.snapshot.state = 'searching';
+    expect(summarizeVisionPerf([waiting, ...samples])).toMatchObject({ pageMsPerSample: 2, samplesPerSecond: 4 });
+    expect(summarizeVisionPerf([waiting])).toBeNull();
   });
 
   it('treats jumps as position resets and counts new games and flips separately', () => {

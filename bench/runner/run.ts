@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
-import { aggregateScores, scoreVideo, type Observation, type Truth } from './score.ts';
+import { aggregateScores, scoreVideo, summarizeVisionPerf, type Observation, type Truth } from './score.ts';
 import { servePlayer } from './server.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -230,31 +230,38 @@ async function run() {
 
     const enabled = await pass(true);
     const baseline = await pass(false);
-    const results = inputs.map(({ scenario, truth }, i) => ({
-      video: scenario.name, duration: truth.duration, snapshots: enabled[i].observations.length,
-      score: scoreVideo(truth, enabled[i].observations),
-      enabled: pageCost(enabled[i]), baseline: pageCost(baseline[i]),
-      pageCost: compareCost([enabled[i]], [baseline[i]]),
-    }));
+    const results = inputs.map(({ scenario, truth }, i) => {
+      const finalMove = truth.games.flatMap(game => game.moves).at(-1);
+      return {
+        video: scenario.name, duration: truth.duration, snapshots: enabled[i].observations.length,
+        finalMoveExposureSeconds: finalMove ? truth.duration - finalMove.time : null,
+        score: scoreVideo(truth, enabled[i].observations),
+        visionPerf: oracle ? null : summarizeVisionPerf(enabled[i].observations),
+        enabled: pageCost(enabled[i]), baseline: pageCost(baseline[i]),
+        pageCost: compareCost([enabled[i]], [baseline[i]]),
+      };
+    });
     const total = aggregateScores(results.map(result => result.score));
     const cost = compareCost(results.map(result => result.enabled), results.map(result => result.baseline));
+    const visionPerf = oracle ? null : summarizeVisionPerf(enabled.flatMap(result => result.observations));
     const timestamp = new Date().toISOString().replaceAll(':', '-');
     const prefix = join(out, `report-${suite}-${timestamp}`);
     const report = { suite, timestamp, speed, mode, oracle: oracle ? { delayMs: delay, errorRate: errors } : null,
-      total, pageCost: cost, videos: results };
+      latencyClock: 'video', total, visionPerf, pageCost: cost, videos: results };
     const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
     const millis = (value: number | null) => value === null ? '—' : `${value}ms`;
-    const row = (name: string, score: typeof total, metrics: typeof cost) =>
+    const row = (name: string, score: typeof total, metrics: typeof cost, perf: typeof visionPerf) =>
       `| ${name} | ${score.correct} / ${score.wrong} / ${score.missed} / ${score.extra} | ${percent(score.percentCorrect)} | ` +
       `${millis(score.latencyMs.p50)} / ${millis(score.latencyMs.p95)} / ${millis(score.latencyMs.max)} | ` +
-      `${score.wrongPositionSeconds.toFixed(3)} | ${score.gamesDetected}/${score.gamesTotal} | ` +
+      `${score.wrongPositionSeconds.toFixed(3)} / ${score.longestWrongPositionSeconds.toFixed(3)} | ` +
+      `${score.gamesDetected}/${score.gamesTotal} | ` +
       `${score.jumpsDetected}/${score.jumpsTotal} | ${score.flipsCorrect}/${score.flipsTotal} | ` +
       `${metrics.withExtension.longTaskCount} / ${metrics.baseline.longTaskCount} | ` +
-      `${signed(metrics.droppedPercentagePointDelta, 2)} |`;
-    const columns = 'Video | Correct / wrong / missed / extra | Correct | p50 / p95 / max | Wrong position (s) | New games | Jumps | Flips | Long tasks on / off | Dropped Δ (pp)';
+      `${signed(metrics.droppedPercentagePointDelta, 2)} | ${perf?.pageMsPerSample?.toFixed(2) ?? '—'} |`;
+    const columns = 'Video | Correct / wrong / missed / extra | Correct | p50 / p95 / max (video ms) | Wrong position / longest (video s) | New games | Jumps | Flips | Long tasks on / off | Dropped Δ (pp) | Tracker page ms/sample';
     const markdown = [`# ${suite} at ${speed}×`, '', mode + (oracle ? ` with oracle (${delay} ms delay, ${errors} error rate)` : ''),
-      '', `| ${columns} |`, `|${' --- |'.repeat(10)}`,
-      ...results.map(result => row(result.video, result.score, result.pageCost)), row('Overall', total, cost), ''];
+      '', `| ${columns} |`, `|${' --- |'.repeat(11)}`,
+      ...results.map(result => row(result.video, result.score, result.pageCost, result.visionPerf)), row('Overall', total, cost, visionPerf), ''];
     await Promise.all([writeFile(`${prefix}.json`, JSON.stringify(report, null, 2) + '\n'),
       writeFile(`${prefix}.md`, markdown.join('\n'))]);
     console.log(`Reports: ${prefix}.{json,md}`);
