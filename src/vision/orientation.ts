@@ -185,30 +185,33 @@ function highlightedMoves(board: ImageData, pieces: Array<PieceCode | null>): Mo
     values.sort((a, b) => a - b);
     return (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
   };
-  const colors: number[][] = [];
-  for (let i = 0; i < 64; i++) {
-    const row = i >> 3;
-    const col = i & 7;
-    const redBlue: number[] = [];
-    const greenBlue: number[] = [];
-    for (const fy of [0.13, 0.20, 0.80, 0.87]) {
-      for (const fx of [0.13, 0.20, 0.80, 0.87]) {
-        const x = Math.floor((col + fx) * board.width / 8);
-        const y = Math.floor((row + fy) * board.height / 8);
-        const pixel = (y * board.width + x) * 4;
-        redBlue.push(board.data[pixel] - board.data[pixel + 2]);
-        greenBlue.push(board.data[pixel + 1] - board.data[pixel + 2]);
-      }
-    }
-    colors.push([median(redBlue), median(greenBlue)]);
-  }
   const parity = (index: number) => ((index >> 3) + index) & 1;
-  const bases = [0, 1].map(p => [0, 1].map(c => median(colors.filter((_, i) => parity(i) === p).map(color => color[c]))));
-  const shifts = colors.map(([red, green], index) => {
-    const x = red - bases[parity(index)][0];
-    const y = green - bases[parity(index)][1];
-    return { index, x, y };
-  });
+  const backgroundShifts = (offsets: readonly number[]) => {
+    const colors: number[][] = [];
+    for (let i = 0; i < 64; i++) {
+      const row = i >> 3;
+      const col = i & 7;
+      const redBlue: number[] = [];
+      const greenBlue: number[] = [];
+      for (const fy of offsets) {
+        for (const fx of offsets) {
+          const x = Math.floor((col + fx) * board.width / 8);
+          const y = Math.floor((row + fy) * board.height / 8);
+          const pixel = (y * board.width + x) * 4;
+          redBlue.push(board.data[pixel] - board.data[pixel + 2]);
+          greenBlue.push(board.data[pixel + 1] - board.data[pixel + 2]);
+        }
+      }
+      colors.push([median(redBlue), median(greenBlue)]);
+    }
+    const bases = [0, 1].map(p => [0, 1].map(c => median(colors.filter((_, i) => parity(i) === p).map(color => color[c]))));
+    return colors.map(([red, green], index) => {
+      const x = red - bases[parity(index)][0];
+      const y = green - bases[parity(index)][1];
+      return { index, x, y, red, green };
+    });
+  };
+  const shifts = backgroundShifts([0.13, 0.20, 0.80, 0.87]);
   const highlights = shifts.filter(({ x, y }) => y >= 13 && (x >= 13 || y >= 22))
     .map(shift => ({ ...shift, magnitude: Math.hypot(shift.x, shift.y) }));
   if (highlights.length > 6) return [];
@@ -229,15 +232,22 @@ function highlightedMoves(board: ImageData, pieces: Array<PieceCode | null>): Mo
 
   // A pale pink tint may lower green-blue contrast on both square colors.
   // Require just two marked backgrounds with a comparable red-green shift.
-  const warm = shifts.filter(({ index, x, y }) => x - y >= 10 && colors[index][0] >= 42 && colors[index][1] >= 15);
-  if (warm.length !== 2) return [];
-  const [a, b] = warm;
-  const da = a.x - a.y;
-  const db = b.x - b.y;
-  if (Math.min(da, db) < Math.max(da, db) * 0.55 || !!pieces[a.index] === !!pieces[b.index]) return [];
-  const [from, to] = pieces[a.index] ? [b.index, a.index] : [a.index, b.index];
-  const piece = pieces[to]!;
-  return plausibleGeometry(from, to, piece) ? [{ from, to, piece }] : [];
+  const pinkPair = (backgrounds: typeof shifts, faint = false): MoveHighlight[] => {
+    const warm = backgrounds.filter(({ x, y, red, green }) =>
+      red >= 42 && green >= 15 && (faint ? y <= -3 && x - y >= 8 : x - y >= 10));
+    if (warm.length !== 2) return [];
+    const [a, b] = warm;
+    const da = a.x - a.y;
+    const db = b.x - b.y;
+    if (Math.min(da, db) < Math.max(da, db) * (faint ? 0.4 : 0.55) || !!pieces[a.index] === !!pieces[b.index]) return [];
+    const [from, to] = pieces[a.index] ? [b.index, a.index] : [a.index, b.index];
+    const piece = pieces[to]!;
+    return plausibleGeometry(from, to, piece) ? [{ from, to, piece }] : [];
+  };
+  const pink = pinkPair(shifts);
+  // Large pieces and arrows can occupy the inner corners of the square.
+  // Take a second look closer to the edges before discarding a faint pair.
+  return pink.length ? pink : pinkPair(backgroundShifts([0.10, 0.20, 0.80, 0.90]), true);
 }
 
 function highlightedMove(board: ImageData, pieces: Array<PieceCode | null>): MoveHighlight | undefined {
