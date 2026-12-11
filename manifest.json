@@ -3,18 +3,24 @@
   "name": "Chess Vision Overlay",
   "version": "0.1.0",
   "description": "Detect chess positions from YouTube videos with real-time computer vision + Stockfish analysis",
-  "permissions": ["activeTab", "sidePanel", "storage"],
-  "cross_origin_embedder_policy": { "value": "require-corp" },
-  "cross_origin_opener_policy": { "value": "same-origin" },
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
-  },
-  "host_permissions": ["*://*.youtube.com/*"],
+  "permissions": [
+    "activeTab",
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.youtube-nocookie.com/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["*://*.youtube.com/*"],
-      "js": ["src/content/index.ts"],
-      "css": ["src/content/styles.css"]
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "src/content/index.ts"
+      ]
     }
   ],
   "background": {
@@ -35,8 +41,22 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["models/*", "workers/*"],
-      "matches": ["*://*.youtube.com/*"]
+      "resources": [
+        "vision.html"
+      ],
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtube-nocookie.com/*"
+      ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  }
 }

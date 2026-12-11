@@ -1,0 +1,12 @@
+{
+  "input": "tiles",
+  "output": "probs",
+  "tileSize": 32,
+  "channels": 1,
+  "layout": "flat",
+  "mean": [0],
+  "std": [1],
+  "batch": 64,
+  "classOrder": "1KQRBNPkqrbnp",
+  "bottomFirst": true
+}

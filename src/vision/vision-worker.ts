@@ -1,173 +1,232 @@
-/// <reference lib="webworker" />
+import type { VisionPerf, VisionState } from '../shared/contracts';
+import { BoardFinder, type GrayImage } from './board-finder';
+import { ChangeGate } from './change-gate';
+import { OnnxSquareClassifier, type IncrementalSquareClassifier } from './classifier';
+import { rgbaToGray } from './fenshot-tiles';
+import type { FrameContext, FrameSample, WorkerSnapshot } from './frame-messages';
+import { GameTracker } from './game-tracker';
+import { inferOrientation, inferTurn } from './orientation';
 
-import { BoardDetector, type BoardRegion } from './board-detector';
-import { piecesToFen } from './fen-utils';
-import { PieceClassifier } from './piece-classifier';
+const surface = new OffscreenCanvas(1, 1);
+const drawing = surface.getContext('2d', { willReadFrequently: true })!;
+const finder = new BoardFinder();
+const gate = new ChangeGate();
+let tracker = new GameTracker();
+let context: FrameContext = { epoch: 0, videoId: '', videoTime: 0, playback: 'idle' };
+let flipOverride: boolean | null = null;
+let flipped: boolean | undefined;
+let uncertain = false;
+let classifier: Promise<IncrementalSquareClassifier> | undefined;
+let retryFull = false;
+let stableProbabilities: Float32Array | undefined;
+let pendingSeek = false;
+let seekingPosition = false;
+let lastChange = 0;
+let moving = false;
+let samples: number[] = [];
+let lastReportedState: VisionState | undefined;
+let firstChangeAt: number | undefined;
+const timings = { board: [] as number[], classify: [] as number[], latency: [] as number[] };
 
-interface ProcessMessage {
-  type: 'process';
-  requestId: number;
-  frame: ImageData;
-  now: number;
-  boardRefreshMs: number;
-  confidenceThreshold: number;
-  forceFlip: boolean;
+function measure(values: number[], time: number): void {
+  values.push(time);
+  if (values.length > 31) values.shift();
 }
 
-interface CancelMessage {
-  type: 'cancel';
-  requestId: number;
+function median(values: number[]): number {
+  return values.length ? [...values].sort((a, b) => a - b)[values.length >> 1] : 0;
 }
 
-interface DisposeMessage {
-  type: 'dispose';
+function send(changed = false): void {
+  const playback = context.playback;
+  const state: VisionState = playback === 'idle' || playback === 'ad' || playback === 'paused' ? playback :
+    !finder.rect ? 'searching' : (uncertain || playback === 'seeking') ? 'uncertain' : 'tracking';
+  const now = performance.now();
+  samples = samples.filter((time) => time >= now - 5000);
+  const perf: VisionPerf = {
+    samplesPerSecond: samples.length / 5,
+    pageMsPerSample: 0,
+    boardMs: median(timings.board),
+    classifyMs: median(timings.classify),
+    latencyMs: median(timings.latency),
+  };
+  const message: WorkerSnapshot = {
+    epoch: context.epoch,
+    burst: moving,
+    still: !uncertain && performance.now() - lastChange >= 2000,
+    changed: changed || state !== lastReportedState,
+    snapshot: {
+      type: 'cbv:vision-snapshot', videoId: context.videoId, videoTime: context.videoTime,
+      state, boardRect: finder.rect, games: tracker.games,
+      current: seekingPosition || playback === 'seeking' ? null : tracker.current,
+      perf,
+    },
+  };
+  lastReportedState = state;
+  self.postMessage({ type: 'snapshot', message });
 }
 
-type WorkerMessage = ProcessMessage | CancelMessage | DisposeMessage;
-
-interface ProcessResult {
-  type: 'result';
-  requestId: number;
-  fen: string;
-  boardRegion: BoardRegion;
-  confidenceAverage: number;
-  lowConfidenceSquares: number;
-  detectorMs: number;
-  classifierMs: number;
-  processingMs: number;
-  wasFlipped: boolean;
-}
-
-interface ErrorResult {
-  type: 'error';
-  requestId: number;
-  message: string;
-}
-
-const boardDetector = new BoardDetector();
-const pieceClassifier = new PieceClassifier();
-
-let cachedBoardRegion: BoardRegion | null = null;
-let lastBoardDetectionAt = 0;
-let canceledRequestId = 0;
-let previousPieces: string[] | null = null;
-
-function cropImageData(imageData: ImageData, rect: BoardRegion): ImageData {
-  const x = Math.max(0, Math.floor(rect.x));
-  const y = Math.max(0, Math.floor(rect.y));
-  const maxWidth = imageData.width - x;
-  const maxHeight = imageData.height - y;
-  const width = Math.max(1, Math.min(Math.floor(rect.width), maxWidth));
-  const height = Math.max(1, Math.min(Math.floor(rect.height), maxHeight));
-
-  const output = new ImageData(width, height);
-  const src = imageData.data;
-  const dst = output.data;
-
-  for (let row = 0; row < height; row++) {
-    const srcOffset = ((y + row) * imageData.width + x) * 4;
-    const dstOffset = row * width * 4;
-    dst.set(src.subarray(srcOffset, srcOffset + width * 4), dstOffset);
+function update(next: FrameContext): void {
+  const newVideo = context.videoId !== next.videoId;
+  const playbackChanged = context.playback !== next.playback;
+  const changedEpoch = context.epoch !== next.epoch;
+  context = next;
+  if (next.flipOverride !== undefined) flipOverride = next.flipOverride;
+  if (newVideo) {
+    tracker = new GameTracker();
+    flipped = undefined;
+    pendingSeek = false;
+    seekingPosition = false;
+    samples = [];
+    Object.values(timings).forEach((list) => { list.length = 0; });
   }
-
-  return output;
+  if (newVideo || next.reset) {
+    finder.reset();
+    stableProbabilities = undefined;
+    retryFull = false;
+    gate.reset();
+    moving = false;
+    lastChange = performance.now();
+    firstChangeAt = undefined;
+    if (next.reset === 'seek' && !newVideo) {
+      pendingSeek = true;
+      seekingPosition = true;
+    }
+    uncertain = pendingSeek;
+  }
+  if (!newVideo && next.flipOverride !== undefined) {
+    stableProbabilities = undefined;
+    retryFull = false;
+    gate.reset();
+    if (flipOverride === null) flipped = undefined;
+    pendingSeek = true;
+    seekingPosition = true;
+    uncertain = true;
+  }
+  if (changedEpoch || playbackChanged) send(true);
 }
 
-function isCanceled(requestId: number): boolean {
-  return requestId <= canceledRequestId;
+function classifierForBoard(): Promise<IncrementalSquareClassifier> {
+  classifier ??= OnnxSquareClassifier.load().catch((error: unknown) => {
+    classifier = undefined;
+    throw error;
+  });
+  return classifier;
 }
 
-async function handleProcess(message: ProcessMessage): Promise<void> {
-  if (isCanceled(message.requestId)) {
+async function analyze(sample: FrameSample): Promise<void> {
+  if (sample.epoch !== context.epoch) return;
+  let image: ImageBitmap;
+  if (sample.type === 'cbv:bitmap') {
+    image = sample.image;
+  } else {
+    const init = { ...sample.frame, transfer: [sample.bytes] };
+    const frame = new VideoFrame(sample.bytes, init);
+    try {
+      image = await createImageBitmap(frame, {
+        resizeWidth: sample.mode === 'search' ? 640 : 512,
+        resizeHeight: sample.mode === 'search' ? Math.max(1, Math.round(640 * sample.captureRect.height / sample.captureRect.width)) : 512,
+        resizeQuality: 'low',
+      });
+    } finally {
+      frame.close();
+    }
+  }
+  let rgba: ImageData;
+  try {
+    if (sample.epoch !== context.epoch) return;
+    if (surface.width !== image.width) surface.width = image.width;
+    if (surface.height !== image.height) surface.height = image.height;
+    drawing.drawImage(image, 0, 0);
+    rgba = drawing.getImageData(0, 0, image.width, image.height);
+  } finally {
+    image.close();
+  }
+  const gray = rgbaToGray(rgba.data, rgba.width, rgba.height);
+  const started = performance.now();
+  const before = finder.rect;
+  const found = sample.mode === 'search' ? finder.search(gray, sample.captureRect) : finder.check(gray, sample.captureRect);
+  measure(timings.board, performance.now() - started);
+  samples.push(performance.now());
+  context.videoTime = sample.videoTime;
+  const rect = found && finder.localRect(gray, sample.captureRect);
+  if (!rect || sample.mode === 'search') {
+    if (rect) void classifierForBoard().catch(() => {});
+    // The following, higher-resolution crop refines the rectangle before
+    // opening the change gate. All subsequent thumbnails use the same scale.
+    stableProbabilities = undefined;
+    retryFull = false;
+    gate.reset();
+    firstChangeAt = undefined;
+    uncertain = !found && !!tracker.current;
+    send(before !== finder.rect);
     return;
   }
 
-  const start = performance.now();
-  let detectorMs = 0;
-  let classifierMs = 0;
-
-  try {
-    if (!cachedBoardRegion || message.now - lastBoardDetectionAt >= message.boardRefreshMs) {
-      const detectStart = performance.now();
-      cachedBoardRegion = await boardDetector.detect(message.frame);
-      detectorMs = performance.now() - detectStart;
-      lastBoardDetectionAt = message.now;
-    }
-
-    if (!cachedBoardRegion || isCanceled(message.requestId)) {
-      return;
-    }
-
-    const boardImage = cropImageData(message.frame, cachedBoardRegion);
-
-    const classifyStart = performance.now();
-    const classification = await pieceClassifier.classifyDetailed(boardImage, {
-      forceFlip: message.forceFlip,
-    });
-    classifierMs = performance.now() - classifyStart;
-
-    if (isCanceled(message.requestId)) {
-      return;
-    }
-
-    const pieces = classification.pieces.slice();
-    let lowConfidenceSquares = 0;
-
-    if (previousPieces) {
-      for (let i = 0; i < 64; i++) {
-        if (classification.confidences[i] < message.confidenceThreshold) {
-          pieces[i] = previousPieces[i];
-          lowConfidenceSquares += 1;
-        }
+  const decision = gate.sample(gray, rect, sample.videoTime);
+  if (moving && decision.moving && tracker.current) uncertain = true;
+  moving = decision.moving;
+  if (moving) {
+    lastChange = performance.now();
+    firstChangeAt ??= sample.sentAt;
+  }
+  if (!decision.classify) {
+    if (!decision.moving) {
+      firstChangeAt = undefined;
+      if (stableProbabilities && !pendingSeek) {
+        uncertain = false;
+        retryFull = false;
       }
     }
-
-    previousPieces = pieces;
-
-    const response: ProcessResult = {
-      type: 'result',
-      requestId: message.requestId,
-      fen: piecesToFen(pieces),
-      boardRegion: cachedBoardRegion,
-      confidenceAverage: classification.averageConfidence,
-      lowConfidenceSquares,
-      detectorMs,
-      classifierMs,
-      processingMs: performance.now() - start,
-      wasFlipped: classification.wasFlipped,
-    };
-
-    if (!isCanceled(message.requestId)) {
-      self.postMessage(response);
-    }
-  } catch (error) {
-    const response: ErrorResult = {
-      type: 'error',
-      requestId: message.requestId,
-      message: error instanceof Error ? error.message : String(error),
-    };
-
-    if (!isCanceled(message.requestId)) {
-      self.postMessage(response);
-    }
+    send(before !== finder.rect);
+    return;
   }
+
+  const reader = await classifierForBoard();
+  if (sample.epoch !== context.epoch) return;
+
+  const crop = drawing.getImageData(Math.round(rect.x), Math.round(rect.y),
+    Math.round(rect.x + rect.width) - Math.round(rect.x), Math.round(rect.y + rect.height) - Math.round(rect.y));
+  const classifyAt = performance.now();
+  const probabilities = await (reader.classifyChanged && !retryFull ?
+    reader.classifyChanged(crop, decision.squares, stableProbabilities) : reader.classify(crop));
+  measure(timings.classify, performance.now() - classifyAt);
+  if (sample.epoch !== context.epoch) return;
+  const readCoordinates = flipOverride === null && (flipped === undefined || uncertain || pendingSeek);
+  const board: GrayImage | undefined = readCoordinates ? rgbaToGray(crop.data, crop.width, crop.height) : undefined;
+  const orientation = flipOverride ?? inferOrientation(probabilities, board, flipped, crop);
+  if (pendingSeek || (flipped !== undefined && flipped !== orientation)) tracker.seek();
+  pendingSeek = false;
+  const previous = tracker.current;
+  const turn = tracker.games.length === 0 || uncertain ? inferTurn(crop, probabilities) : undefined;
+  const accepted = tracker.read(probabilities, decision.firstSeen, orientation, turn);
+  uncertain = !accepted;
+  retryFull = !accepted;
+  if (accepted) {
+    seekingPosition = false;
+    gate.accept();
+    stableProbabilities = probabilities;
+    flipped = orientation;
+    if (previous !== tracker.current && firstChangeAt !== undefined) {
+      measure(timings.latency, performance.timeOrigin + performance.now() - firstChangeAt);
+    }
+    firstChangeAt = undefined;
+  }
+  send(previous !== tracker.current || before !== finder.rect);
 }
 
-self.addEventListener('message', (event: MessageEvent<WorkerMessage>) => {
-  const message = event.data;
-
-  if (message.type === 'cancel') {
-    canceledRequestId = Math.max(canceledRequestId, message.requestId);
+self.onmessage = ({ data }: MessageEvent<FrameSample | { type: 'context'; context: FrameContext }>) => {
+  if (data.type === 'context') {
+    update(data.context);
     return;
   }
-
-  if (message.type === 'dispose') {
-    canceledRequestId = Number.MAX_SAFE_INTEGER;
-    cachedBoardRegion = null;
-    previousPieces = null;
-    void pieceClassifier.dispose();
-    return;
-  }
-
-  void handleProcess(message);
-});
+  void analyze(data).catch((error: unknown) => {
+    if (data.epoch !== context.epoch) return;
+    uncertain = true;
+    self.postMessage({ type: 'error', message: String(error) });
+    send(true);
+  }).finally(() => {
+    if (data.type === 'cbv:bitmap') data.image.close();
+    self.postMessage({ type: 'done', sequence: data.sequence });
+  });
+};
