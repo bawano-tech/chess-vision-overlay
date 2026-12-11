@@ -1,0 +1,7 @@
+Nunito (Regular, SemiBold and Bold) as woff2 web fonts, subset to Latin for Mission Control.
+
+Copyright 2014 The Nunito Project Authors (contact@sansoxygen.com)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL
+License: http://scripts.sil.org/OFL
+Source: Google Fonts, Nunito Version 3.000. Reserved Font Name: none; this subset is unmodified apart from glyph removal.
