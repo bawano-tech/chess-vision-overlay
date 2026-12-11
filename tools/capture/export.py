@@ -93,6 +93,26 @@ def promo(assets, out):
     tile.convert("RGB").save(out / "promo-tile.png", optimize=True)
 
 
+def export_clips(take, out, raw, face):
+    for name, (start, length, caption) in CLIPS.items():
+        overlay = take / "framing.png"
+        frame_art((960, 562), caption, face).save(overlay)
+        filters = ("[0:v]fps=15,scale=912:514:flags=lanczos,setsar=1,format=rgb24,"
+                   "pad=960:562:24:24:color=0x050A14[base];[base][1:v]overlay=format=rgb")
+        source = ("-ss", start, "-t", length, "-i", raw, "-i", overlay, "-t", length)
+        mp4 = out / f"gif-{name}.mp4"
+        ffmpeg(*source, "-filter_complex", filters,
+               "-an", "-c:v", "libx264", "-threads", "2", "-crf", "17",
+               "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4)
+        gif = out / f"gif-{name}.gif"
+        ffmpeg(*source, "-filter_complex", filters +
+               ",split[clip][palette];[palette]palettegen=stats_mode=full[p];"
+               "[clip][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
+               "-loop", "0", gif)
+        if gif.stat().st_size >= 8_000_000:
+            raise RuntimeError(f"{gif.name} exceeds 8 MB")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("take", type=Path)
@@ -115,22 +135,7 @@ def main():
            "-pix_fmt", "yuv420p", "-movflags", "+faststart", raw)
 
     face = font(assets, 600, 22)
-    for name, (start, length, caption) in CLIPS.items():
-        overlay = take / "framing.png"
-        frame_art((960, 562), caption, face).save(overlay)
-        mp4 = out / f"gif-{name}.mp4"
-        ffmpeg("-ss", start, "-i", raw, "-i", overlay, "-t", length,
-               "-filter_complex", "[0:v]fps=15,scale=912:514:flags=lanczos,setsar=1,"
-               "pad=960:562:24:24:color=0x050A14[base];[base][1:v]overlay",
-               "-an", "-c:v", "libx264", "-threads", "2", "-crf", "17",
-               "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4)
-        gif = out / f"gif-{name}.gif"
-        ffmpeg("-i", mp4, "-filter_complex",
-               "split[clip][palette];[palette]palettegen=stats_mode=diff[p];"
-               "[clip][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle",
-               "-loop", "0", gif)
-        if gif.stat().st_size >= 8_000_000:
-            raise RuntimeError(f"{gif.name} exceeds 8 MB")
+    export_clips(take, out, raw, face)
 
     for name, caption in STILLS.items():
         size = (1280, 800)
