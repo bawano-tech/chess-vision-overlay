@@ -56,3 +56,13 @@ it('samples RGB tiles in channel-first layout with the same physical square and 
   expect(rgb[2 * 1024]).toBe(0);
   expect(rgb[5 * 1024]).toBeCloseTo(.25, 6);
 });
+
+it('maps the production padded capture to the exact rounded worker crop', async () => {
+  const { captureRect, workerRect } = await import('../tools/train/worker-crops-page');
+  const board = { x: 745.9, y: 25.8, width: 507.4, height: 507.5 };
+  const capture = captureRect(1280, 720, board);
+  expect(capture).toEqual({ x: 725, y: 5, width: 549, height: 549 });
+  expect(workerRect(board, capture)).toEqual({ x: 19, y: 19, width: 474, height: 474 });
+  const flush = { x: 1020, y: 0, width: 900, height: 900 };
+  expect(captureRect(1920, 1080, flush)).toEqual({ x: 984, y: 0, width: 936, height: 936 });
+});

@@ -10,5 +10,5 @@
   "classOrder": "1KQRBNPkqrbnp",
   "bottomFirst": true,
   "sampling": "bilinear32",
-  "modelRevision": "cbv-color-mixed-int8-v1"
+  "modelRevision": "cbv-color-worker-int8-v2"
 }

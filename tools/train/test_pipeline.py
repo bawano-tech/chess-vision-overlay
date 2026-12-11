@@ -46,7 +46,6 @@ class PipelineTest(unittest.TestCase):
             actual = model(torch.from_numpy(pixels)).softmax(1).numpy()
         np.testing.assert_allclose(actual, expected, rtol=1e-4, atol=1e-5)
 
-
     def test_colour_head_preserves_empty_and_piece_type_marginals(self):
         from color_branch import ColorClassifier, ColorEvidence
 
@@ -62,6 +61,60 @@ class PipelineTest(unittest.TestCase):
             corrected = model(pixels)
         torch.testing.assert_close(original[:, :1], corrected[:, :1])
         torch.testing.assert_close(original[:, 1:7] + original[:, 7:], corrected[:, 1:7] + corrected[:, 7:])
+
+    def test_deployed_wasm_model_preserves_shape_and_empty_probabilities(self):
+        pixels = np.random.default_rng(42).random((64, 3, 32, 32), dtype=np.float32)
+
+        def probabilities(model):
+            result = subprocess.run(
+                ["node", str(ROOT / "tools/train/parity.mjs"), str(model)],
+                input=pixels.tobytes(), stdout=subprocess.PIPE, check=True, timeout=60,
+            )
+            return np.frombuffer(result.stdout, dtype=np.float32).reshape(64, 13)
+
+        baseline = probabilities(OUT / "baseline.onnx")
+        deployed = probabilities(ROOT / "public/models/piece-classifier.onnx")
+        np.testing.assert_allclose(deployed[:, 0], baseline[:, 0], rtol=2e-6, atol=2e-6)
+        np.testing.assert_allclose(deployed[:, 1:7] + deployed[:, 7:],
+                                   baseline[:, 1:7] + baseline[:, 7:], rtol=2e-6, atol=2e-6)
+
+    def test_refitting_replaces_only_the_colour_head_initializers(self):
+        import onnx
+        from worker_refit import colour_head, replace_head
+
+        baseline = onnx.load(OUT / "baseline.onnx")
+        head = colour_head(baseline)
+        after = replace_head(baseline, head, mix=0.5)
+        self.assertEqual(list(baseline.graph.node), list(after.graph.node))
+        for before, current in zip(baseline.graph.initializer, after.graph.initializer, strict=True):
+            self.assertEqual(before.name, current.name)
+            np.testing.assert_array_equal(onnx.numpy_helper.to_array(before),
+                                          onnx.numpy_helper.to_array(current))
+        with torch.no_grad():
+            head.features[-1].bias.add_(1)
+        after = replace_head(baseline, head, mix=0.5)
+        changed = [before.name for before, current in zip(
+            baseline.graph.initializer, after.graph.initializer, strict=True
+        ) if not np.array_equal(onnx.numpy_helper.to_array(before), onnx.numpy_helper.to_array(current))]
+        self.assertEqual(changed, ["head.features.9.bias"])
+
+    def test_extracts_the_same_quantized_odds_and_features_for_linear_calibration(self):
+        import onnx
+        import onnxruntime as ort
+        from worker_refit import frozen_colour_odds
+
+        model = onnx.load(OUT / "baseline.onnx")
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        pixels = np.random.default_rng(42).random((4, 3, 32, 32), dtype=np.float32)
+        plain = frozen_colour_odds(model)
+        combined = frozen_colour_odds(model, include_features=True)
+        session = ort.InferenceSession(plain.SerializeToString(), sess_options=options)
+        merged = ort.InferenceSession(combined.SerializeToString(), sess_options=options)
+        expected, = session.run(None, {"tiles": pixels})
+        actual, features = merged.run(None, {"tiles": pixels})
+        np.testing.assert_allclose(actual, expected, rtol=2e-6, atol=2e-6)
+        self.assertEqual(features.shape, (4, 48))
 
 
 if __name__ == "__main__":

@@ -21,10 +21,10 @@ def dataset(name, channels):
     temporary = pixels.with_suffix(".tmp")
     try:
         with temporary.open("wb") as file:
-            def add(image, rect, fen, flipped, id, style=None):
+            def add(image, rect, fen, flipped, id, style=None, theme=None):
                 to_tiles(image, rect, channels).astype("<f4").tofile(file)
                 pieces = chess.Board(fen)
-                records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style))
+                records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style, theme=theme))
             yield add
         temporary.replace(pixels)
         (root / f"{name}.json").write_text(json.dumps(records))
@@ -56,7 +56,7 @@ def bench_tiles(bench, channels):
             if record["split"] != "test" or record["pieces"] not in held_out:
                 raise ValueError(f"Unapproved eval export: {record['board']}")
             with Image.open(path / record["board"]) as image:
-                add(image, (0, 0, *image.size), record["fen"], record["flipped"], record["board"], record["pieces"])
+                add(image, (0, 0, *image.size), record["fen"], record["flipped"], record["board"], record["pieces"], record["theme"])
 
 
 def video_frames(path, scenario, add):
@@ -85,7 +85,7 @@ def video_frames(path, scenario, add):
                 if len(raw) != frame_size:
                     raise RuntimeError(f"Missing frame {index} for {name}")
                 image = Image.frombytes("RGB", (width, height), raw)
-                add(image, corners(rect), fen, flipped, f"{name}:{index}", scenario["pieces"])
+                add(image, corners(rect), fen, flipped, f"{name}:{index}", scenario["pieces"], scenario["theme"])
             if ffmpeg.stdout.read(1) or ffmpeg.wait(timeout=15):
                 raise RuntimeError(f"Unexpected ffmpeg output for {name}")
         finally:
@@ -93,10 +93,13 @@ def video_frames(path, scenario, add):
                 ffmpeg.kill()
 
 
-def bench_videos(bench, suite, channels):
+def bench_videos(bench, suite, channels, clips):
     scenarios = json.loads((DATA / "scenarios.json").read_text())
+    selected = [scenario for scenario in scenarios[suite] if not clips or scenario["name"] in clips]
+    if clips and len(clips) != len(selected):
+        raise ValueError(f"Unknown or repeated clip name for {suite}")
     with dataset(f"bench-{suite}", channels) as add:
-        for scenario in scenarios[suite]:
+        for scenario in selected:
             video_frames(bench / "videos", scenario, add)
 
 
@@ -125,6 +128,7 @@ def fenshot(root, channels):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channels", type=int, choices=(1, 3), default=1)
+    parser.add_argument("--videos", help="Comma-separated clips of a video suite")
     parser.add_argument("--bench", type=Path, default=OUT / "bench")
     parser.add_argument("--fenshot-fixtures", type=Path)
     parser.add_argument("sources", nargs="+", choices=("youtube", "tiles", "standard", "smoke", "fenshot"))
@@ -139,4 +143,4 @@ if __name__ == "__main__":
                 parser.error("--fenshot-fixtures is required for fenshot")
             fenshot(args.fenshot_fixtures, args.channels)
         else:
-            bench_videos(args.bench, source, args.channels)
+            bench_videos(args.bench, source, args.channels, args.videos.split(",") if args.videos else None)
