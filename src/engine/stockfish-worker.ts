@@ -1,9 +1,10 @@
 import { UciSearch, type EngineInfo } from './uci';
 
-interface EngineOptions { threads: number; hash: number; lines: number }
+interface EngineOptions { threads: number; hash: number; lines: number; moveTimeMs?: number }
 export interface EngineStatus {
   version: string;
   threads: number;
+  build: 'threaded' | 'single';
   isolated: boolean;
   state: 'starting' | 'ready' | 'unavailable';
 }
@@ -76,7 +77,7 @@ export class StockfishEngine {
     const threads = threaded ? Math.min(this.options.threads || recommendedThreads(), recommendedThreads()) : 1;
     const isolated = self.crossOriginIsolated;
     let version = 'Stockfish';
-    const status = (state: EngineStatus['state']) => this.onStatus({ version, threads, isolated, state });
+    const status = (state: EngineStatus['state']) => this.onStatus({ version, threads, build: threaded ? 'threaded' : 'single', isolated, state });
     const fail = () => {
       this.releaseWorker();
       this.clearUpdate();
@@ -95,8 +96,8 @@ export class StockfishEngine {
     const send = (command: string) => worker.postMessage(command);
     this.search = new UciSearch(command => {
       send(command);
-      if (command === 'go infinite') this.onSearchStarted(performance.now() - this.requestedAt);
-    }, info => this.acceptInfo(info));
+      if (command.startsWith('go ')) this.onSearchStarted(performance.now() - this.requestedAt);
+    }, info => this.acceptInfo(info), this.options.moveTimeMs);
     this.startupTimer = window.setTimeout(fail, 8000);
     worker.addEventListener('error', () => {
       if (worker === this.worker) fail();

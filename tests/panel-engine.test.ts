@@ -36,6 +36,13 @@ describe('UCI analysis', () => {
     expect(parseInfo('info depth 17 currmove e2e4')).toBeNull();
   });
 
+  it('bounds the time spent on a background position', () => {
+    const commands: string[] = [];
+    const search = new UciSearch(command => commands.push(command), () => {}, 150);
+    search.setPosition(startFen);
+    expect(commands).toEqual([`position fen ${startFen}`, 'go movetime 150']);
+  });
+
   it('drops old info while draining and starts only the latest requested position', () => {
     const commands: string[] = [];
     const seen: number[] = [];

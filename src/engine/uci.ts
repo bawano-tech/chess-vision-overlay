@@ -32,6 +32,7 @@ export class UciSearch {
   constructor(
     private readonly send: (command: string) => void,
     private readonly onInfo: (info: EngineInfo) => void,
+    private readonly moveTimeMs?: number,
   ) {}
 
   setPosition(fen: string | null): void {
@@ -64,6 +65,6 @@ export class UciSearch {
     if (!this.desired) return;
     this.running = true;
     this.send(`position fen ${this.desired}`);
-    this.send('go infinite');
+    this.send(this.moveTimeMs ? `go movetime ${this.moveTimeMs}` : 'go infinite');
   }
 }

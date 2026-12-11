@@ -1,12 +1,15 @@
 /**
- * Shared message contracts between the three runtime parts of Chess Board Vision.
+ * Shared message contracts for Chess Board Vision.
  *
  *   YouTube tab                      Extension pages
  *   ───────────                      ───────────────
  *   content script  ──frames──▶  vision frame (hidden extension iframe in the tab)
  *        ▲                              │  board finding, piece recognition, game tracking
  *        │ video commands               ▼
- *        └──────────────────────  side panel  (board, Stockfish, move list)
+ *        └──────────────────────  side panel  (board, evaluation, move list)
+ *
+ * The background worker routes positions to the offscreen engine and sends
+ * analysis to the side panel and video overlay.
  *
  * Every stream builds against these types. Change them only through the orchestrator,
  * because the vision stream and the panel stream are built in parallel.
@@ -110,4 +113,53 @@ export interface SnapshotRequest {
   tabId: number;
 }
 
-export type ExtensionMessage = VisionSnapshot | VideoCommand | SnapshotRequest;
+export type ExtensionMessage = VisionSnapshot | VideoCommand | SnapshotRequest | EngineResult | VideoAnalysis;
+
+export interface EngineTarget {
+  tabId: number;
+  videoId: string;
+  fen: string;
+  exploring: boolean;
+  terminal: boolean;
+}
+
+export interface EngineJob {
+  channel: string;
+  id: string;
+  fen: string | null;
+  threads: number;
+  hash: number;
+  lines: number;
+  background: boolean;
+}
+
+export type EngineResult = {
+  type: 'cbv:engine-result';
+  channel: string;
+  id: string;
+} & (
+  | { lines: import('../engine/uci').EngineInfo[] }
+  | { status: import('../engine/stockfish-worker').EngineStatus }
+  | { metric: 'first-engine-info' | 'engine-restart'; ms: number }
+);
+
+export interface LinePreview {
+  rank: number;
+  moves: string[];
+}
+
+export type PanelEngineMessage =
+  | { type: 'cbv:engine-target'; target: EngineTarget | null }
+  | { type: 'cbv:line-preview'; fen: string; preview?: LinePreview };
+
+export interface VideoAnalysis {
+  type: 'cbv:video-analysis';
+  videoId: string;
+  position: { state: VisionState; rect: VideoRect | null; fen: string; flipped: boolean } | null;
+  exploring: boolean;
+  enabled: boolean;
+  arrowCount: number;
+  evalBar: boolean;
+  result?: { fen: string; moves: Pick<import('../engine/uci').EngineInfo, 'multipv' | 'pv'>[]; whiteShare: number };
+  preview?: LinePreview;
+}
