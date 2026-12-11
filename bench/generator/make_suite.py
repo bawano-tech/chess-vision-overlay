@@ -14,9 +14,13 @@ from timeline import load_games, make_timeline, make_truth
 
 def encode(job):
     scenario, games_path, root = job
-    name = scenario["name"]
     sections = make_timeline(scenario, list(load_games(games_path)))
-    renderer = VideoRenderer(scenario)
+    return encode_sections(scenario, sections, VideoRenderer(scenario), root)
+
+
+def encode_sections(scenario, sections, renderer, root):
+    """Encode frame images and write truth from the same timeline."""
+    name = scenario["name"]
     width, height = scenario["canvas"]
     fps = scenario["fps"]
     temp = root / f"{name}.tmp.mp4"
@@ -31,12 +35,17 @@ def encode(job):
                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(temp)]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
             try:
+                previous = pixels = None
                 for section in sections:
                     settled = 0
                     for frame in range(section.start, section.end):
                         if settled < len(section.events) and frame == section.events[settled].end:
                             settled += 1
-                        encoder.stdin.write(renderer.frame(section, frame, settled).tobytes())
+                        image = renderer.frame(section, frame, settled)
+                        # Renderers may return the same immutable image during a hold.
+                        if image is not previous:
+                            previous, pixels = image, image.tobytes()
+                        encoder.stdin.write(pixels)
                 encoder.stdin.close()
                 if encoder.wait() != 0:
                     raise RuntimeError(f"ffmpeg failed for {name}")
