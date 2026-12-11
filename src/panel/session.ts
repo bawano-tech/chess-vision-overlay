@@ -45,6 +45,10 @@ export class PanelSession {
     return this.snapshot?.games.find(game => game.id === this.selectedGame);
   }
 
+  get turnIsProvisional(): boolean {
+    return this.node?.ply === 0 && this.game?.startTurnKnown === false;
+  }
+
   get mainGame(): TrackedGame | undefined {
     let game = this.game;
     const visited = new Set<string>();

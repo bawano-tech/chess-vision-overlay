@@ -44,6 +44,8 @@ export interface TrackedGame {
   id: string;
   /** Full FEN of the first position seen (not always the standard start). */
   startFen: string;
+  /** False when the start FEN's side is provisional and can still be revised. */
+  startTurnKnown?: boolean;
   startVideoTime: number;
   moves: TrackedMove[];
   /** True when the board is shown from Black's side in the video. */

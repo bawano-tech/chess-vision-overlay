@@ -107,3 +107,15 @@ describe('Video session', () => {
     expect(session.node?.fen).toBe(afterE5);
   });
 });
+
+it('shows turn uncertainty on the unresolved video start until it is confirmed', () => {
+  const session = new PanelSession();
+  const provisional = snapshot(0);
+  provisional.games[0].startTurnKnown = false;
+  session.receive(provisional);
+  expect(session.turnIsProvisional).toBe(true);
+  session.receive(snapshot(0));
+  expect(session.turnIsProvisional).toBe(false);
+  session.receive(snapshot(1));
+  expect(session.turnIsProvisional).toBe(false);
+});

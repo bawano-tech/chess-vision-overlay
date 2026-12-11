@@ -95,6 +95,9 @@ class Capture {
       const wasSearching = !this.board;
       this.board = data.rect;
       this.still = data.still;
+      // When the capture mode changes, use the next available frame to
+      // acquire the new rectangle or refine it at crop resolution.
+      if (wasSearching !== !this.board) this.lastSampleAt = -Infinity;
       if (data.burst || (wasSearching && this.board)) {
         this.still = false;
         this.burstUntil = performance.now() + 2000;

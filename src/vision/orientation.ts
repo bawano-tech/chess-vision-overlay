@@ -1,3 +1,4 @@
+import { DEFAULT_POSITION } from 'chess.js';
 import { PIECE_CLASSES, type PieceCode } from '../shared/contracts';
 import type { GrayImage } from './board-finder';
 import type { MoveHighlight } from './game-tracker';
@@ -12,6 +13,15 @@ export function readPieces(probabilities: Float32Array): Array<PieceCode | null>
     }
     return PIECE_CLASSES[best];
   });
+}
+
+const opening = DEFAULT_POSITION.split(' ')[0].replaceAll('/', '').replace(/[1-8]/g, digit => '.'.repeat(Number(digit)));
+
+/** Match the exact opening in either display orientation. */
+export function openingOrientation(probabilities: Float32Array): boolean | undefined {
+  const pieces = readPieces(probabilities).map(piece => piece ?? '.');
+  if (pieces.join('') === opening) return false;
+  if (pieces.reverse().join('') === opening) return true;
 }
 
 const GLYPH_WIDTH = 6;
@@ -194,11 +204,13 @@ function highlightedMoves(board: ImageData, pieces: Array<PieceCode | null>): Mo
   }
   const parity = (index: number) => ((index >> 3) + index) & 1;
   const bases = [0, 1].map(p => [0, 1].map(c => median(colors.filter((_, i) => parity(i) === p).map(color => color[c]))));
-  const highlights = colors.flatMap(([red, green], index) => {
+  const shifts = colors.map(([red, green], index) => {
     const x = red - bases[parity(index)][0];
     const y = green - bases[parity(index)][1];
-    return y >= 13 && (x >= 13 || y >= 22) ? [{ index, x, y, magnitude: Math.hypot(x, y) }] : [];
+    return { index, x, y };
   });
+  const highlights = shifts.filter(({ x, y }) => y >= 13 && (x >= 13 || y >= 22))
+    .map(shift => ({ ...shift, magnitude: Math.hypot(shift.x, shift.y) }));
   if (highlights.length > 6) return [];
   const pairs: (MoveHighlight & { score: number })[] = [];
   for (const from of highlights) {
@@ -213,7 +225,19 @@ function highlightedMoves(board: ImageData, pieces: Array<PieceCode | null>): Mo
   }
   pairs.sort((a, b) => b.score - a.score);
   const best = pairs[0];
-  return best ? pairs.filter(pair => pair.score > best.score / 1.18) : [];
+  if (best) return pairs.filter(pair => pair.score > best.score / 1.18);
+
+  // A pale pink tint may lower green-blue contrast on both square colors.
+  // Require just two marked backgrounds with a comparable red-green shift.
+  const warm = shifts.filter(({ index, x, y }) => x - y >= 10 && colors[index][0] >= 42 && colors[index][1] >= 15);
+  if (warm.length !== 2) return [];
+  const [a, b] = warm;
+  const da = a.x - a.y;
+  const db = b.x - b.y;
+  if (Math.min(da, db) < Math.max(da, db) * 0.55 || !!pieces[a.index] === !!pieces[b.index]) return [];
+  const [from, to] = pieces[a.index] ? [b.index, a.index] : [a.index, b.index];
+  const piece = pieces[to]!;
+  return plausibleGeometry(from, to, piece) ? [{ from, to, piece }] : [];
 }
 
 function highlightedMove(board: ImageData, pieces: Array<PieceCode | null>): MoveHighlight | undefined {

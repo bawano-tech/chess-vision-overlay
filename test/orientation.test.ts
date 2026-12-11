@@ -45,3 +45,18 @@ it('finds a yellow move pair despite an unrelated red annotation', () => {
   }
   expect(inferTurn({ data, width: size, height: size } as ImageData, probabilities({ 18: 'N', 21: 'n' }))).toBe('b');
 });
+
+it('matches a pink last-move pair across the light and dark sand squares', () => {
+  const size = 128;
+  const data = new Uint8ClampedArray(size * size * 4);
+  // Median corner colours around ...Qd7 in the flipped 60 fps rapid clip.
+  const pink: Record<number, number[]> = { 51: [218, 172, 122], 52: [218, 192, 169] };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const row = y >> 4, col = x >> 4;
+      const base = (row + col) % 2 ? [199, 166, 102] : [255, 243, 199];
+      data.set([...(pink[row * 8 + col] ?? base), 255], (y * size + x) * 4);
+    }
+  }
+  expect(inferTurn({ data, width: size, height: size } as ImageData, probabilities({ 52: 'q' }))).toBe('w');
+});
