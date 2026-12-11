@@ -12,23 +12,31 @@ run() {
   local group=$1
   shift
   local log="$out/bench-$phase-$suite-$group.log"
-  { time timeout 1800 npm run bench -- --suite "$suite" "$@"; } > "$log" 2>&1
+  if ! { time timeout 1800 npm run bench -- --suite "$suite" "$@"; } > "$log" 2>&1; then
+    mv "$log" "$log.attempt-1"
+    { time timeout 1800 npm run bench -- --suite "$suite" "$@"; } > "$log" 2>&1
+  fi
 }
 
 await_truth() {
-  timeout 1800 bash -c 'until test -s "$CBV_BENCH_OUT/videos/$1.truth.json"; do sleep 8; done' _ "$1"
+  timeout 1800 bash -c '
+    for clip in "$@"; do
+      until test -s "$CBV_BENCH_OUT/videos/$clip.truth.json"; do sleep 8; done
+    done
+  ' _ "$@"
 }
 
 if [[ "$suite" == smoke ]]; then
-  await_truth smoke-04
+  await_truth smoke-01 smoke-02 smoke-03 smoke-04
   run all
 elif [[ "$suite" == standard ]]; then
   for start in 1 11 21; do
     pids=()
     for first in "$start" "$((start + 5))"; do
       last=$((first + 4))
-      names=$(printf "standard-%02d\n" $(seq "$first" "$last") | paste -sd,)
-      (await_truth "$(printf 'standard-%02d' "$last")"; run "$first" --videos "$names") &
+      mapfile -t clips < <(printf "standard-%02d\n" $(seq "$first" "$last"))
+      names=$(IFS=,; printf '%s' "${clips[*]}")
+      (await_truth "${clips[@]}"; run "$first" --videos "$names") &
       pids+=("$!")
     done
     result=0

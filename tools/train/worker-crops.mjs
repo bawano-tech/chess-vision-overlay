@@ -1,6 +1,8 @@
 /** Collect production-sized browser crops as fixed-size binary batches. */
-import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
@@ -11,6 +13,8 @@ const selected = process.argv[3]?.split(',');
 if (!['train', 'smoke', 'standard'].includes(source)) throw new Error('Use train, smoke or standard');
 
 const training = source === 'train';
+const useVideoElement = process.env.CBV_WORKER_LIVE_SEEK === '1';
+const exec = promisify(execFile);
 const result = training ? join(out, 'worker-train') : join(out, 'eval-rgb', `worker-${source}`);
 const tileBytes = 64 * 3 * 1024 * (training ? 1 : 4);
 const baseDir = training ? join(out, 'worker-train-frames') : join(bench, 'videos');
@@ -18,6 +22,7 @@ const asUrl = path => '/@fs/' + path.split('/').map(encodeURIComponent).join('/'
 await mkdir(training ? out : join(out, 'eval-rgb'), { recursive: true });
 const output = await open(result + '.tmp', 'w');
 let batches = 0;
+let decoded;
 const server = await createServer({
   configFile: false, logLevel: 'error',
   optimizeDeps: { entries: ['tools/train/worker-crops-page.ts'] },
@@ -28,6 +33,22 @@ const server = await createServer({
       middlewares.use('/crop-probe', (_request, response) => {
         response.setHeader('content-type', 'text/html');
         response.end('<!doctype html><title>Worker crops</title>');
+      });
+      middlewares.use('/decoded-frame', (request, response) => {
+        void (async () => {
+          const index = Number(request.url?.slice(1));
+          if (!decoded || !/^\/\d+$/.test(request.url) || index >= decoded.count) {
+            response.writeHead(404).end();
+            return;
+          }
+          const frame = Buffer.alloc(decoded.bytes);
+          const { bytesRead } = await decoded.file.read(frame, 0, frame.length, index * frame.length);
+          if (bytesRead !== frame.length) throw new Error(`Truncated decoded frame ${index}`);
+          response.end(frame);
+        })().catch(error => {
+          console.error(error);
+          response.writeHead(500).end();
+        });
       });
       middlewares.use('/append-tiles', (request, response) => {
         void (async () => {
@@ -100,13 +121,33 @@ try {
     for (const scenario of scenarios) {
       const truth = JSON.parse(await readFile(join(baseDir, scenario.name + '.truth.json'), 'utf8'));
       const batch = videoRecords(truth, scenario);
-      const scored = await page.evaluate(({ url, fps, batch }) => window.workerCrops.collectVideo(url, fps, batch),
-        { url: asUrl(join(baseDir, scenario.name + '.mp4')), fps: truth.fps, batch });
-      records.push(...batch.map((record, i) => ({ ...record, ...scored[i] })));
-      console.log(`${scenario.name}: ${scored.filter(row => row.found).length}/${scored.length} worker crops`);
+      const video = join(baseDir, scenario.name + '.mp4');
+      const temp = await mkdtemp(join(out, 'decode-'));
+      try {
+        if (!useVideoElement) {
+          const path = join(temp, 'moves.i420');
+          const frames = batch.map(record => `eq(n,${record.frame})`).join('+');
+          await exec('ffmpeg', ['-nostdin', '-loglevel', 'error', '-threads', '1', '-i', video,
+            '-filter_threads', '1', '-vf', `select='${frames}'`, '-fps_mode', 'passthrough',
+            '-pix_fmt', 'yuv420p', '-threads', '1', '-f', 'rawvideo', path], { timeout: 240000 });
+          const file = await open(path, 'r');
+          const bytes = scenario.canvas[0] * scenario.canvas[1] * 3 / 2;
+          decoded = { file, bytes, count: batch.length };
+          if ((await file.stat()).size !== bytes * batch.length) throw new Error(`Unexpected frame count for ${scenario.name}`);
+        }
+        const scored = await page.evaluate(({ url, fps, batch, decoded }) =>
+          window.workerCrops.collectVideo(url, fps, batch, decoded),
+        { url: asUrl(video), fps: truth.fps, batch, decoded: !!decoded });
+        records.push(...batch.map((record, i) => ({ ...record, ...scored[i] })));
+        console.log(`${scenario.name}: ${scored.filter(row => row.found).length}/${scored.length} worker crops`);
+      } finally {
+        await decoded?.file.close();
+        decoded = undefined;
+        await rm(temp, { recursive: true, force: true });
+      }
     }
   }
-  if (records.length !== batches) throw new Error(`Expected ${records.length} batches, received ${batches}`);
+  if (records.length !== batches || (await output.stat()).size !== records.length * tileBytes) throw new Error(`Expected ${records.length} batches, received ${batches}`);
   await output.close();
   await rename(result + '.tmp', result + (training ? '.u8' : '.f32'));
   await writeFile(result + '.json', JSON.stringify(records) + '\n');

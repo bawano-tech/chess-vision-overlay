@@ -92,7 +92,7 @@ function loaded(video: HTMLVideoElement, event: 'loadeddata' | 'seeked'): Promis
     };
     const done = () => { clean(); resolve(); };
     const fail = () => { clean(); reject(new Error(`Video ${event} failed: ${video.error?.message ?? 'timeout'}`)); };
-    const timer = setTimeout(fail, 15000);
+    const timer = setTimeout(fail, 60000);
     video.addEventListener(event, done, { once: true });
     video.addEventListener('error', fail, { once: true });
   });
@@ -103,7 +103,9 @@ function edgeError(found: VideoRect, truth: VideoRect): number {
     Math.abs(found.x + found.width - truth.x - truth.width), Math.abs(found.y + found.height - truth.y - truth.height));
 }
 
-export async function collectVideo(url: string, fps: number, records: VideoRecord[]): Promise<CropResult[]> {
+export async function collectVideo(
+  url: string, fps: number, records: VideoRecord[], decoded: boolean,
+): Promise<CropResult[]> {
   const video = document.createElement('video');
   video.muted = true;
   video.preload = 'auto';
@@ -115,40 +117,56 @@ export async function collectVideo(url: string, fps: number, records: VideoRecor
     const results: CropResult[] = [];
     let group: number | undefined;
     const full = { x: 0, y: 0, width: video.videoWidth, height: video.videoHeight };
+    const first = new VideoFrame(video, { timestamp: 0 });
+    const colorSpace = first.colorSpace.toJSON();
+    first.close();
 
-    async function search() {
+    async function search(source: HTMLVideoElement | VideoFrame) {
       const height = Math.round(640 * full.height / full.width);
-      const canvas = draw(await createImageBitmap(video, { resizeWidth: 640, resizeHeight: height, resizeQuality: 'low' }));
+      const canvas = draw(await createImageBitmap(source, { resizeWidth: 640, resizeHeight: height, resizeQuality: 'low' }));
       const image = canvas.getImageData(0, 0, 640, height);
       return finder.search(rgbaToGray(image.data, 640, height), full);
     }
 
-    async function checkedCrop() {
+    async function checkedCrop(source: HTMLVideoElement | VideoFrame) {
       if (!finder.rect) return null;
       const capture = captureRect(full.width, full.height, finder.rect);
-      const canvas = await crop(video, capture);
+      const canvas = await crop(source, capture);
       const rgba = canvas.getImageData(0, 0, side, side);
       const gray = rgbaToGray(rgba.data, side, side);
       if (!finder.check(gray, capture) || !finder.rect) return null;
       return area(canvas, workerRect(finder.rect, capture));
     }
 
-    for (const record of records) {
-      // Seek just inside the labelled frame, without landing on a frame boundary.
+    for (const [index, record] of records.entries()) {
+      // Seek just inside the labelled frame if Chromium is the decoder.
       const time = (record.frame + .15) / fps;
-      if (Math.abs(video.currentTime - time) > 1e-4) {
-        const ready = loaded(video, 'seeked');
+      let frame: VideoFrame | undefined;
+      if (decoded) {
+        const response = await fetch(`/decoded-frame/${index}`);
+        if (!response.ok) throw new Error(`Missing decoded frame ${index}`);
+        frame = new VideoFrame(await response.arrayBuffer(), {
+          format: 'I420', codedWidth: full.width, codedHeight: full.height,
+          timestamp: Math.round(time * 1_000_000), colorSpace,
+        });
+      } else if (Math.abs(video.currentTime - time) > 1e-4) {
+        const seek = loaded(video, 'seeked');
         video.currentTime = time;
-        await ready;
+        await seek;
       }
-      if (group !== record.group || !finder.rect) {
-        group = record.group;
-        await search();
+      const source = frame ?? video;
+      try {
+        if (group !== record.group || !finder.rect) {
+          group = record.group;
+          await search(source);
+        }
+        let image = await checkedCrop(source);
+        if (!image && await search(source)) image = await checkedCrop(source);
+        results.push({ found: !!image, edgeError: image && finder.rect ? edgeError(finder.rect, record.rect) : null });
+        await write(image, false);
+      } finally {
+        frame?.close();
       }
-      let image = await checkedCrop();
-      if (!image && await search()) image = await checkedCrop();
-      results.push({ found: !!image, edgeError: image && finder.rect ? edgeError(finder.rect, record.rect) : null });
-      await write(image, false);
     }
     return results;
   } finally {
