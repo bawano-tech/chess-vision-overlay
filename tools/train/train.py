@@ -1,5 +1,6 @@
 """Fine-tune the fenshot checkpoint or distil it into a compact CNN on CPU."""
 import argparse
+import hashlib
 from pathlib import Path
 from time import perf_counter
 
@@ -32,7 +33,9 @@ def generate_teacher(model, x, batch, path):
         for offset in range(0, len(x), batch):
             selection = slice(offset, offset + batch)
             logits[selection] = model(inputs(x, selection)).numpy()
-    np.save(path, logits)
+    temporary = path.with_suffix('.tmp.npy')
+    np.save(temporary, logits)
+    temporary.replace(path)
     print(f"Teacher logits: {perf_counter() - start:.1f} s", flush=True)
 
 
@@ -40,6 +43,8 @@ def train(args):
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     model = load_fenshot(args.original) if args.arch == "fenshot" else Compact()
+    if args.resume:
+        model.load_state_dict(torch.load(args.resume, weights_only=True))
     model.to(memory_format=torch.channels_last)
     with np.load(args.corpus) as data:
         x = data["tiles"].reshape(-1, 1024)
@@ -50,21 +55,28 @@ def train(args):
     val = (rng_boards[:val_count, None] * 64 + np.arange(64)).flatten()
     train_tiles = (rng_boards[val_count:, None] * 64 + np.arange(64)).flatten()
     x_val, y_val = inputs(x, val), y[val]
-    target = load_fenshot(args.teacher or args.original).to(memory_format=torch.channels_last)
-    logits_path = args.checkpoint.with_suffix(".teacher.npy")
-    generate_teacher(target, x, args.batch, logits_path)
+    teacher_path = args.teacher or args.original
+    key = hashlib.sha256()
+    for path in (teacher_path, args.corpus):
+        with path.open("rb") as file:
+            key.update(hashlib.file_digest(file, "sha256").digest())
+    logits_path = args.corpus.parent / f"teacher-{key.hexdigest()[:16]}.npy"
+    if not logits_path.exists():
+        target = load_fenshot(teacher_path).to(memory_format=torch.channels_last)
+        generate_teacher(target, x, args.batch, logits_path)
+        del target
     logits = np.load(logits_path, mmap_mode="r")
-    del target
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    steps = (len(train_tiles) + args.batch - 1) // args.batch
+    epoch_tiles = min(len(train_tiles), args.epoch_tiles or len(train_tiles))
+    steps = (epoch_tiles + args.batch - 1) // args.batch
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs * steps, eta_min=args.lr * .07)
     top_accuracy = -1
     print(f"{args.arch}: validation before training {evaluate(model, x_val, y_val, args.batch)}", flush=True)
     for epoch in range(args.epochs):
         start = perf_counter()
         model.train()
-        order = rng.permutation(train_tiles)
+        order = rng.permutation(train_tiles)[:epoch_tiles]
         total_loss = 0.
         for offset in range(0, len(order), args.batch):
             indices = order[offset:offset + args.batch]
@@ -99,8 +111,6 @@ def train(args):
             tmp = args.checkpoint.with_suffix(".tmp")
             torch.save(model.state_dict(), tmp)
             tmp.replace(args.checkpoint)
-    del logits
-    logits_path.unlink()
 
 
 def export(args):
@@ -128,6 +138,8 @@ if __name__ == "__main__":
     fit.add_argument("--teacher", type=Path, help="Optional compatible fenshot ONNX teacher")
     fit.add_argument("--corpus", type=Path, default=OUT / "train.npz")
     fit.add_argument("--epochs", type=int, required=True)
+    fit.add_argument("--epoch-tiles", type=int, help="Random tile budget per epoch")
+    fit.add_argument("--resume", type=Path, help="Start a new fitting phase from this checkpoint")
     fit.add_argument("--lr", type=float, required=True)
     fit.add_argument("--distil", type=float, default=.65)
     fit.add_argument("--seed", type=int, default=12489)

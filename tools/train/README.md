@@ -58,17 +58,18 @@ videos exercise real inter-frame encoding separately.
 `fenshot` imports the exact deployed weights, including folded batch
 normalizations. The compact model distils confident correct teacher reads and
 trains against synthetic ground truth. Both use the same loss convention and
-CPU thread ceiling. The parity test compares the imported weights against
+CPU thread ceiling. The first fit caches teacher scores for both models.
+The parity test compares the imported weights against
 ONNX Runtime Web before training.
 
 ```bash
 timeout 100 .venv/bin/python tools/train/test_pipeline.py
-time timeout 1800 nice -n 10 .venv/bin/python tools/train/train.py \
+time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
-  fit --epochs 2 --lr 0.00015
-time timeout 1800 nice -n 10 .venv/bin/python tools/train/train.py \
+  fit --epochs 2 --epoch-tiles 98304 --lr 0.00015
+time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch compact --checkpoint "$CBV_TRAIN_OUT/compact.pt" \
-  fit --epochs 5 --lr 0.0015
+  fit --epochs 5 --epoch-tiles 131072 --lr 0.0015
 time timeout 90 .venv/bin/python tools/train/train.py \
   --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
   export --output "$CBV_TRAIN_OUT/tuned.onnx"
@@ -89,9 +90,9 @@ with the actual board detector and orientation inference.
 ```bash
 time timeout 1800 nice -n 10 .venv/bin/python bench/generator/make_suite.py --suite smoke --jobs 1
 # Batch longer generation to keep each command within the timeout.
-for start in 1 11 21; do
-  names=$(printf "standard-%02d\n" $(seq "$start" "$((start + 9))") | paste -sd,)
-  time timeout 1800 nice -n 10 .venv/bin/python bench/generator/make_suite.py \
+for start in 1 7 13 19 25; do
+  names=$(printf "standard-%02d\n" $(seq "$start" "$((start + 5))") | paste -sd,)
+  time timeout 1800 nice -n 8 .venv/bin/python bench/generator/make_suite.py \
     --suite standard --videos "$names" --jobs 2
 done
 time timeout 1800 nice -n 10 .venv/bin/python tools/train/prepare_eval.py youtube tiles smoke standard

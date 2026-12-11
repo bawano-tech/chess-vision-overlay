@@ -17,13 +17,19 @@ def dataset(name):
     root = OUT / "eval"
     root.mkdir(exist_ok=True, parents=True)
     records = []
-    with (root / f"{name}.f32").open("wb") as file:
-        def add(image, rect, fen, flipped, id, style=None):
-            to_tiles(image, rect).astype("<f4").tofile(file)
-            pieces = chess.Board(fen)
-            records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style))
-        yield add
-    (root / f"{name}.json").write_text(json.dumps(records))
+    pixels = root / f"{name}.f32"
+    temporary = pixels.with_suffix(".tmp")
+    try:
+        with temporary.open("wb") as file:
+            def add(image, rect, fen, flipped, id, style=None):
+                to_tiles(image, rect).astype("<f4").tofile(file)
+                pieces = chess.Board(fen)
+                records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style))
+            yield add
+        temporary.replace(pixels)
+        (root / f"{name}.json").write_text(json.dumps(records))
+    finally:
+        temporary.unlink(missing_ok=True)
     print(f"{name}: {len(records)} boards", flush=True)
 
 
@@ -65,9 +71,11 @@ def video_frames(path, scenario, add):
                 if change["time"] <= move["time"]:
                     rect = change
             moves.append((round(move["time"] * data["fps"]), rect, move["fenAfter"], game["flipped"]))
+    if not moves:
+        return
     indices = "+".join(f"eq(n,{frame})" for frame, *_ in moves)
     command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1", "-i", str(path / f"{name}.mp4"),
-               "-filter_threads", "1", "-vf", f"select={indices}", "-fps_mode", "passthrough",
+               "-filter_threads", "1", "-vf", f"select='{indices}'", "-fps_mode", "passthrough",
                "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"]
     with subprocess.Popen(command, stdout=subprocess.PIPE) as ffmpeg:
         try:
