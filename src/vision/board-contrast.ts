@@ -8,19 +8,30 @@ const allSquares = Array.from({ length: 64 }, (_, square) => square);
 
 function openingEvidence(probabilities: Float32Array, flipped: boolean) {
   let confident = 0;
+  let weakEmpties = 0;
   const ambiguous: { expected: number; counterpart: number }[] = [];
+  const colourSplits: typeof ambiguous = [];
   for (let square = 0; square < 64; square++) {
     const piece = openingClasses[flipped ? 63 - square : square];
     const start = square * classes;
     const expected = start + piece;
-    const counterpart = piece === 0 ? expected : start + (piece <= 6 ? piece + 6 : piece - 6);
     const colour = probabilities[expected];
-    const otherColour = piece === 0 ? 0 : probabilities[counterpart];
+    if (piece === 0) {
+      // A cursor can lower empty confidence without suggesting a different
+      // occupation. One such square can still support the opening.
+      if (colour < 0.8 && (++weakEmpties > 1 || colour < 0.45 ||
+          probabilities.subarray(start + 1, start + classes).some(p => p > colour))) return;
+      confident += Number(colour >= 0.65);
+      continue;
+    }
+    const counterpart = start + (piece <= 6 ? piece + 6 : piece - 6);
+    const otherColour = probabilities[counterpart];
     if (colour + otherColour < 0.8 || colour < 0.07) return;
     if (otherColour > colour) ambiguous.push({ expected, counterpart });
+    if (colour < 0.65 || otherColour > colour) colourSplits.push({ expected, counterpart });
     confident += Number(Math.max(colour, otherColour) >= 0.65);
   }
-  if (ambiguous.length <= 4) return { ambiguous, confident };
+  if (ambiguous.length <= 4) return { ambiguous, colourSplits, confident };
 }
 
 export function openingContrastNeeded(probabilities: Float32Array, flipped: boolean): boolean {
@@ -33,12 +44,11 @@ export function openingContrastNeeded(probabilities: Float32Array, flipped: bool
 export function recoverOpeningColours(probabilities: Float32Array, flipped: boolean): Float32Array | undefined {
   const opening = openingEvidence(probabilities, flipped);
   if (!opening || opening.ambiguous.length > 2 || opening.ambiguous.some(({ expected, counterpart }) =>
-    probabilities[expected] < 0.35 || probabilities[expected] < probabilities[counterpart] * 0.7)) return;
-  if (opening.confident + opening.ambiguous.filter(({ counterpart }) => probabilities[counterpart] < 0.65).length < 62) return;
+    probabilities[expected] < 0.3 || probabilities[expected] < probabilities[counterpart] * 0.45)) return;
 
-  if (opening.ambiguous.length === 0) return probabilities;
+  if (opening.colourSplits.length === 0) return probabilities;
   const result = probabilities.slice();
-  for (const { expected, counterpart } of opening.ambiguous) {
+  for (const { expected, counterpart } of opening.colourSplits) {
     result[expected] += result[counterpart];
     result[counterpart] = 0;
   }

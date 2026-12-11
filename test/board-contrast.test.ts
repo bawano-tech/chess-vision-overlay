@@ -62,3 +62,34 @@ it('boosts foreground contrast without touching the background or other squares'
   expect(enhanced.data[unselectedSquare]).toBe(95);
   expect(image.data[darkPiece]).toBe(95);
 });
+
+it('uses strong opening shape evidence when several correct colours are weak', () => {
+  const reading = openingReading(false);
+  for (const [square, piece, counterpart] of [
+    [0, 'r', 'R'], [1, 'n', 'N'], [2, 'b', 'B'], [3, 'q', 'Q'],
+  ] as const) {
+    reading[square * 13 + PIECE_CLASSES.indexOf(piece)] = 0.6;
+    reading[square * 13 + PIECE_CLASSES.indexOf(counterpart)] = 0.37;
+  }
+  expect(openingContrastNeeded(reading, false)).toBe(true);
+  const recovered = recoverOpeningColours(reading, false);
+  expect(recovered?.[PIECE_CLASSES.indexOf('r')]).toBeCloseTo(0.97);
+});
+
+it('allows one low-confidence empty square and two weak colour splits at the opening', () => {
+  const reading = openingReading(true);
+  reading[31 * 13] = 0.52;
+  reading[31 * 13 + PIECE_CLASSES.indexOf('K')] = 0.3;
+  reading[PIECE_CLASSES.indexOf('R')] = 0.35;
+  reading[PIECE_CLASSES.indexOf('r')] = 0.64;
+  reading[8 * 13 + PIECE_CLASSES.indexOf('P')] = 0.34;
+  reading[8 * 13 + PIECE_CLASSES.indexOf('p')] = 0.62;
+  expect(openingContrastNeeded(reading, true)).toBe(true);
+  const recovered = recoverOpeningColours(reading, true);
+  expect(recovered?.[PIECE_CLASSES.indexOf('R')]).toBeCloseTo(0.99);
+  expect(recovered?.[31 * 13]).toBeCloseTo(0.52);
+
+  // Two uncertain empty squares are insufficient to establish the opening.
+  reading[30 * 13] = 0.52;
+  expect(recoverOpeningColours(reading, true)).toBeUndefined();
+});
