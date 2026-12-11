@@ -1,0 +1,132 @@
+import { Chess, DEFAULT_POSITION } from 'chess.js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PIECE_CLASSES, type PieceCode } from '../src/shared/contracts';
+import type { FrameContext, FrameSample, WorkerSnapshot } from '../src/vision/frame-messages';
+
+const rect = { x: 0, y: 0, width: 256, height: 256 };
+const squares = Array.from({ length: 64 }, (_, square) => square);
+const mocks = vi.hoisted(() => ({ classify: vi.fn(), gate: vi.fn() }));
+
+vi.mock('../src/vision/board-finder', () => ({
+  BoardFinder: class {
+    rect: typeof rect | null = null;
+    reset() { this.rect = null; }
+    search() { this.rect = rect; return true; }
+    check() { this.rect = rect; return true; }
+    localRect() { return this.rect; }
+  },
+}));
+
+vi.mock('../src/vision/change-gate', () => ({
+  ChangeGate: class {
+    sample = mocks.gate;
+    reset() {}
+    accept() {}
+  },
+}));
+
+vi.mock('../src/vision/classifier', () => ({
+  OnnxSquareClassifier: { load: async () => ({ classify: mocks.classify }) },
+}));
+
+function probabilities(fen: string, flipped: boolean): Float32Array {
+  const tiles = fen.split(' ')[0].replace(/[1-8]/g, count => '.'.repeat(Number(count))).replaceAll('/', '');
+  const result = new Float32Array(64 * PIECE_CLASSES.length);
+  for (const [i, tile] of [...tiles].entries()) {
+    const square = flipped ? 63 - i : i;
+    const piece = PIECE_CLASSES.indexOf(tile === '.' ? null : tile as PieceCode);
+    result[square * PIECE_CLASSES.length + piece] = 1;
+  }
+  return result;
+}
+
+async function setup() {
+  vi.resetModules();
+  const snapshots: WorkerSnapshot[] = [];
+  let done: (() => void) | undefined;
+  const worker = {
+    onmessage: (_: { data: FrameSample | { type: 'context'; context: FrameContext } }) => {},
+    postMessage(data: { type: string; message: WorkerSnapshot }) {
+      if (data.type === 'snapshot') snapshots.push(structuredClone(data.message));
+      if (data.type === 'done') done?.();
+    },
+  };
+  vi.stubGlobal('self', worker);
+  vi.stubGlobal('OffscreenCanvas', class {
+    width = 256;
+    height = 256;
+    getContext() {
+      return {
+        drawImage() {},
+        getImageData: () => ({ width: 256, height: 256, data: new Uint8ClampedArray(256 * 256 * 4) }),
+      };
+    }
+  });
+  await import('../src/vision/vision-worker');
+  let epoch = 0;
+  let sequence = 0;
+
+  const context = (videoTime: number, reset: FrameContext['reset']) => {
+    worker.onmessage({ data: {
+      type: 'context', context: { epoch: ++epoch, videoId: 'video', videoTime, playback: 'active', reset },
+    } });
+  };
+  const sample = async (time: number, fen: string, flipped = false, classify = true, mode: 'search' | 'crop' = 'crop') => {
+    mocks.classify.mockResolvedValue(probabilities(fen, flipped));
+    mocks.gate.mockReturnValue({ classify, tryMove: false, moving: !classify, firstSeen: time, squares, movingSquares: [] });
+    await new Promise<void>(resolve => {
+      done = resolve;
+      worker.onmessage({ data: {
+        type: 'cbv:bitmap', image: { width: 256, height: 256, close() {} } as unknown as ImageBitmap,
+        token: '', mode, captureRect: rect, sequence: ++sequence, epoch, videoTime: time,
+        sentAt: performance.timeOrigin + performance.now(),
+      } });
+    });
+    return snapshots.at(-1)!.snapshot;
+  };
+  context(0, 'geometry');
+  return { context, sample };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it('starts tracking the exact opening on the first verified crop', async () => {
+  const { sample } = await setup();
+  await sample(0, DEFAULT_POSITION, false, false, 'search');
+  const firstCrop = await sample(0.13, DEFAULT_POSITION, false, false);
+  expect(firstCrop.games[0]?.startFen).toBe(DEFAULT_POSITION);
+  expect(firstCrop.current).toEqual({ gameId: '1', ply: 0 });
+});
+
+it('records a new game after automatic reorientation during playback', async () => {
+  const { sample } = await setup();
+  const board = new Chess();
+  await sample(0, board.fen());
+  await sample(1, board.move('e4').after);
+  await sample(2, board.move('e5').after);
+
+  await sample(8, DEFAULT_POSITION, true, false, 'search');
+  await sample(8.13, DEFAULT_POSITION, true);
+  const reopened = await sample(8.26, DEFAULT_POSITION, true);
+  expect(reopened.current).toEqual({ gameId: '2', ply: 0 });
+  expect(reopened.games.map(game => game.flipped)).toEqual([false, true]);
+  expect(reopened.games[1].startFen).toBe(DEFAULT_POSITION);
+});
+
+it('restores a known opening after an explicit seek to a flipped view', async () => {
+  const { context, sample } = await setup();
+  const board = new Chess();
+  await sample(0, board.fen());
+  await sample(1, board.move('e4').after);
+  await sample(2, board.move('e5').after);
+
+  context(0, 'seek');
+  await sample(0, DEFAULT_POSITION, true, false, 'search');
+  const restored = await sample(0.13, DEFAULT_POSITION, true);
+  expect(restored.current).toEqual({ gameId: '1', ply: 0 });
+  expect(restored.games).toHaveLength(1);
+  expect(restored.games[0].moves).toHaveLength(2);
+});

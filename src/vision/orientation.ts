@@ -1,3 +1,4 @@
+import { DEFAULT_POSITION } from 'chess.js';
 import { PIECE_CLASSES, type PieceCode } from '../shared/contracts';
 import type { GrayImage } from './board-finder';
 import type { MoveHighlight } from './game-tracker';
@@ -12,6 +13,15 @@ export function readPieces(probabilities: Float32Array): Array<PieceCode | null>
     }
     return PIECE_CLASSES[best];
   });
+}
+
+const opening = DEFAULT_POSITION.split(' ')[0].replaceAll('/', '').replace(/[1-8]/g, digit => '.'.repeat(Number(digit)));
+
+/** Match the exact opening in either display orientation. */
+export function openingOrientation(probabilities: Float32Array): boolean | undefined {
+  const pieces = readPieces(probabilities).map(piece => piece ?? '.');
+  if (pieces.join('') === opening) return false;
+  if (pieces.reverse().join('') === opening) return true;
 }
 
 const GLYPH_WIDTH = 6;
