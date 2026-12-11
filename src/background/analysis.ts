@@ -33,6 +33,7 @@ const engine = new OffscreenEngine({
 
 interface TabAnalysis {
   videoId: string;
+  live: boolean;
   position: VideoAnalysis['position'];
   bench: boolean;
   uncertainFen?: string;
@@ -120,7 +121,7 @@ function update(): void {
     if (!panel.target) continue;
     const { tabId, videoId, terminal, fen } = panel.target;
     const tab = tabs.get(tabId);
-    if (tab && tab.videoId !== videoId) continue;
+    if (tab && (tab.live || tab.videoId !== videoId)) continue;
     const channel = panelChannel(panel);
     if (claimed.has(channel)) continue;
     claimed.add(channel);
@@ -143,11 +144,19 @@ function update(): void {
 
 function receiveSnapshot(snapshot: VisionSnapshot, sender: chrome.runtime.MessageSender) {
   const tabId = sender.tab?.id;
-  if (tabId === undefined || tabId !== snapshot.tabId || !sender.url?.startsWith(extensionOrigin)) return;
+  if (tabId === undefined) return;
+  const previous = tabs.get(tabId);
+  const fromContent = sender.frameId === 0 && snapshot.tabId === -1 &&
+    (snapshot.state === 'live' || snapshot.state === 'searching');
+  if (fromContent) {
+    snapshot = { ...snapshot, tabId };
+    void chrome.runtime.sendMessage(snapshot).catch(() => undefined);
+  } else if (snapshot.tabId !== tabId || previous?.live || !sender.url?.startsWith(extensionOrigin)) {
+    return;
+  }
   const current = snapshot.current;
   const game = current && snapshot.games.find(game => game.id === current.gameId);
   const fen = current && game && (current.ply === 0 ? game.startFen : game.moves[current.ply - 1]?.fenAfter);
-  const previous = tabs.get(tabId);
   const uncertainFen = snapshot.state === 'uncertain' ? fen || undefined :
     snapshot.state === 'paused' && previous?.videoId === snapshot.videoId ? previous.uncertainFen : undefined;
   const turnKnown = current?.ply !== 0 || game?.startTurnKnown !== false;
@@ -155,7 +164,7 @@ function receiveSnapshot(snapshot: VisionSnapshot, sender: chrome.runtime.Messag
     ? { rect: snapshot.boardRect, state: snapshot.state, fen, flipped: game.flipped } : null;
   const bench = import.meta.env.VITE_BENCH_OVERLAY === '1' &&
     /^http:\/\/(?:127\.0\.0\.1|localhost)(?::|\/)/.test(sender.tab?.url ?? '');
-  tabs.set(tabId, { videoId: snapshot.videoId, position, bench, uncertainFen, sent: previous?.sent,
+  tabs.set(tabId, { videoId: snapshot.videoId, live: snapshot.state === 'live', position, bench, uncertainFen, sent: previous?.sent,
     holdSearch: Boolean(snapshot.boardRect && (snapshot.state === 'uncertain' || snapshot.state === 'paused' && uncertainFen)),
   });
   update();

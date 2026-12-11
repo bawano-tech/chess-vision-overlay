@@ -94,7 +94,7 @@ async function pthreadCount(): Promise<number> {
 async function shot(page: Page, width: number, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   if (!screenshotDirectory) return;
-  if (name !== 'empty' && name !== 'settings') {
+  if (name !== 'empty' && name !== 'settings' && name !== 'live-stream') {
     await expect(page.locator('cg-board piece.anim, cg-board piece.fading')).toHaveCount(0);
     await expect(page.locator('#engine-stats')).toHaveText(/Depth (?:1[1-9]|[2-9][0-9])/);
   }
@@ -487,6 +487,7 @@ test('draws video arrows with the panel closed and previews only the live positi
       player.style.cssText = 'position:relative;width:320px;height:240px';
       const video = player.querySelector('video')!;
       video.style.cssText = 'width:100%;height:100%;object-fit:contain';
+      Object.defineProperty(video, 'duration', { value: 120 });
       const canvas = document.createElement('canvas');
       canvas.width = 640;
       canvas.height = 360;
@@ -573,4 +574,25 @@ test('draws video arrows with the panel closed and previews only the live positi
     await context?.close();
     await rm(extension, { recursive: true, force: true });
   }
+});
+
+test('shows the live-stream empty state when the panel opens on a live tab', async () => {
+  await launch();
+  await context.route('https://www.youtube.com/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><div id="movie_player"><video></video><span class="ytp-time-display ytp-live"></span></div>',
+  }));
+  const video = await context.newPage();
+  await video.goto('https://www.youtube.com/watch?v=live');
+  const { page, errors } = await panel(480);
+  await video.bringToFront();
+  const empty = page.locator('#empty');
+  await expect(empty.getByRole('heading', { name: 'Live streams are not analysed' })).toBeVisible();
+  await expect(empty.getByText('Chess Board Vision works on recorded videos. Open a recorded video to see the evaluation.')).toBeVisible();
+  await expect(empty.getByRole('button')).toHaveCount(0);
+  await expect(page.locator('#workspace')).toBeHidden();
+  await expect(video.locator('iframe, cbv-video-overlay')).toHaveCount(0);
+  expect(await engineTargets()).toHaveLength(0);
+  await shot(page, 480, 'live-stream');
+  expect(errors).toEqual([]);
 });

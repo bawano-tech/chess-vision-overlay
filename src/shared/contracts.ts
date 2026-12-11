@@ -62,6 +62,7 @@ export interface TrackedGame {
 }
 
 export type VisionState =
+  | 'live' // live streams are excluded from analysis
   | 'idle' // no video, or the user turned tracking off
   | 'searching' // looking for a board in the frame
   | 'tracking' // board found, following the game

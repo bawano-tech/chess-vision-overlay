@@ -8,6 +8,10 @@ Explore starts folded and saves the open choice locally. Opening it manually pin
 
 Video arrows and the video eval bar start off. The video arrow count defaults to three. A live engine-line preview replaces the regular video arrows with up to three numbered moves. Preview uses the open explore board when the video overlay cannot apply to the position being analysed. The overlay uses the recorded game's orientation. The header Flip affects the explore board only.
 
+## Live streams
+
+Chess Board Vision analyses recorded YouTube videos. The content script checks for an infinite media duration or YouTube’s active live marker on navigation, metadata changes, and before sampling. Entering a live stream removes the vision frame and video overlays, cancels capture, and clears that tab’s engine analysis. The panel shows the recorded-video notice. Once YouTube presents the finished stream as a recording, capture resumes from a fresh vision frame. [HTML media duration](https://html.spec.whatwg.org/multipage/media.html#dom-media-duration-dev)
+
 ## Engine and lifecycle
 
 One offscreen document hosts Stockfish and reuses a search worker for each eligible tab. The panel and the video share that tab's engine. The background sends video results only for the published position and discards results from older searches. Background searches use a 150 ms UCI move-time budget. The panel keeps its existing continuous search and engine settings.

@@ -1,5 +1,5 @@
 import { VideoOverlay } from './video-overlay';
-import type { VideoAnalysis, VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
+import type { SnapshotRequest, VideoAnalysis, VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
 import type { FrameContext, FrameSample, PlaybackState } from '../vision/frame-messages';
 import { emitBenchSnapshot } from './bench-hook';
 import { captureSlot } from './bench-phase';
@@ -8,7 +8,8 @@ const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '');
 const capturePhase = import.meta.env.VITE_BENCH === '1' &&
   ['localhost', '127.0.0.1'].includes(location.hostname)
   ? Number(new URL(location.href).searchParams.get('capturePhaseMs')) : 0;
-const events = ['loadeddata', 'emptied', 'resize', 'play', 'pause', 'ended', 'seeking', 'seeked'] as const;
+const finishedLive = '.ytp-live-stream-ended, .ytp-live-ended';
+const events = ['loadedmetadata', 'durationchange', 'loadeddata', 'emptied', 'resize', 'play', 'pause', 'ended', 'seeking', 'seeked'] as const;
 
 function videoIdFromUrl(): string {
   const url = new URL(location.href);
@@ -31,6 +32,9 @@ class Capture {
   private readonly overlay = new VideoOverlay();
   private readonly frame = document.createElement('iframe');
   private readonly token = crypto.randomUUID();
+  private player: Element | null = null;
+  private live = false;
+  private frameMounted = false;
   private video: HTMLVideoElement | null = null;
   private observer: MutationObserver | undefined;
   private frameCallback: number | undefined;
@@ -63,7 +67,6 @@ class Capture {
     this.frame.setAttribute('aria-hidden', 'true');
     this.frame.tabIndex = -1;
     window.addEventListener('message', this.onFrameMessage);
-    document.documentElement.append(this.frame);
     document.addEventListener('yt-navigate-finish', this.scan);
     document.addEventListener('fullscreenchange', this.scan);
     chrome.runtime.onMessage.addListener(this.onCommand);
@@ -82,12 +85,12 @@ class Capture {
   }
 
   private onFrameMessage = (event: MessageEvent): void => {
-    if (event.origin !== extensionOrigin || event.source !== this.frame.contentWindow) return;
+    if (!this.frameMounted || event.origin !== extensionOrigin || event.source !== this.frame.contentWindow) return;
     const data = event.data;
     if (data?.type === 'cbv:vision-ready' && typeof data.challenge === 'string') {
       void chrome.runtime.sendMessage({ type: 'cbv:bind-vision', challenge: data.challenge, token: this.token })
         .then((ready) => {
-          if (!ready) return;
+          if (!ready || !this.frameMounted || event.source !== this.frame.contentWindow) return;
           this.bound = true;
           this.inFlight = undefined;
           this.sendContext('geometry', this.flipOverride);
@@ -123,26 +126,47 @@ class Capture {
       document.querySelector('video');
     const id = videoIdFromUrl();
     const replace = video !== this.video;
+    const playerChanged = this.player !== player;
+    this.player = player;
     const idChanged = id !== this.videoId;
     if (replace) {
       if (this.video && this.frameCallback !== undefined) this.video.cancelVideoFrameCallback(this.frameCallback);
       for (const event of events) this.video?.removeEventListener(event, this.onPlayback);
-      this.observer?.disconnect();
       this.video = video;
       for (const event of events) video?.addEventListener(event, this.onPlayback);
       this.frameCallback = undefined;
+    }
+    if (playerChanged) {
+      this.observer?.disconnect();
       if (player) {
         this.observer = new MutationObserver(this.onPlayback);
         this.observer.observe(player, { attributes: true, attributeFilter: ['class'] });
       }
-      this.schedule();
     }
-    const benchPlayer = import.meta.env.VITE_BENCH_OVERLAY === '1' ? video?.parentElement : null;
-    this.overlay.bind(player ?? benchPlayer ?? null, video);
     this.videoId = id;
     if (idChanged) this.flipOverride = null;
     this.refresh(replace || idChanged ? 'geometry' : undefined, idChanged ? null : undefined);
   };
+
+  private isLive(): boolean {
+    const video = this.video;
+    if (!video || !this.videoId) return false;
+    return video.duration === Infinity || (!video.ended &&
+      Boolean(this.player && (this.player.matches('.ytp-live') || this.player.querySelector('.ytp-live')) &&
+        !this.player.matches(finishedLive) && !this.player.querySelector(finishedLive)));
+  }
+
+  private playbackSnapshot(state: 'live' | 'searching', tabId = -1): VisionSnapshot {
+    return {
+      type: 'cbv:vision-snapshot', tabId, videoId: this.videoId, state,
+      boardRect: null, current: null, games: [], videoTime: this.video?.currentTime ?? 0,
+      perf: { samplesPerSecond: 0, pageMsPerSample: 0, boardMs: 0, classifyMs: 0, latencyMs: 0 },
+    };
+  }
+
+  private publishPlayback(state: 'live' | 'searching'): void {
+    void chrome.runtime.sendMessage(this.playbackSnapshot(state)).catch(() => undefined);
+  }
 
   private onPlayback = (event?: Event | MutationRecord[]): void => {
     if (event instanceof Event && event.type === 'seeked' && this.video?.paused) {
@@ -154,6 +178,33 @@ class Capture {
 
   private refresh(reset?: FrameContext['reset'], flipOverride?: boolean | null): void {
     const video = this.video;
+    const wasLive = this.live;
+    this.live = this.isLive();
+    if (this.live) {
+      this.overlay.bind(null, null);
+      if (this.frameCallback !== undefined) video?.cancelVideoFrameCallback(this.frameCallback);
+      this.frameCallback = undefined;
+      if (this.frameMounted) this.frame.remove();
+      this.frameMounted = this.bound = false;
+      this.inFlight = undefined;
+      this.playback = 'idle';
+      if (!wasLive || reset) {
+        this.epoch++;
+        this.publishPlayback('live');
+      }
+      return;
+    }
+    const benchPlayer = import.meta.env.VITE_BENCH_OVERLAY === '1' ? video?.parentElement : null;
+    this.overlay.bind(this.player ?? benchPlayer ?? null, video);
+    if (wasLive) {
+      reset = 'geometry';
+      this.publishPlayback('searching');
+    }
+    if (!this.frameMounted) {
+      this.frameMounted = true;
+      document.documentElement.append(this.frame);
+    }
+    if (this.frameCallback === undefined) this.schedule();
     const width = video?.videoWidth ?? 0;
     const height = video?.videoHeight ?? 0;
     const next: PlaybackState = !this.enabled || !video || !this.videoId ? 'idle' :
@@ -208,6 +259,10 @@ class Capture {
       if (slot < 0 || slot <= captureSlot(this.lastSampleMediaTime, interval, capturePhase, video.playbackRate)) return;
     } else if (now - this.lastSampleAt < interval - 4) return;
 
+    if (this.isLive()) {
+      this.refresh();
+      return;
+    }
     const started = performance.now();
     const source = cropRect(video, this.board);
     const mode = this.board ? 'crop' : 'search';
@@ -239,7 +294,7 @@ class Capture {
       const continuation = performance.now();
       if (epoch !== this.epoch || !this.frame.contentWindow) {
         if (message.type === 'cbv:bitmap') message.image.close();
-        this.inFlight = undefined;
+        if (this.inFlight === sequence) this.inFlight = undefined;
         return;
       }
       try {
@@ -261,6 +316,7 @@ class Capture {
       const ms = [...this.pageTimes].sort((a, b) => a - b)[this.pageTimes.length >> 1];
       this.frame.contentWindow.postMessage({ type: 'cbv:page-perf', token: this.token, ms }, extensionOrigin);
     }).catch((error: unknown) => {
+      if (epoch !== this.epoch) return;
       this.inFlight = undefined;
       if (useVideoPlanes) {
         this.useVideoPlanes = false;
@@ -302,12 +358,16 @@ class Capture {
   }
 
   private onCommand = (
-    command: VideoCommand | VideoAnalysis, sender: chrome.runtime.MessageSender, reply: (received: boolean) => void,
+    command: VideoCommand | VideoAnalysis | SnapshotRequest, sender: chrome.runtime.MessageSender,
+    reply: (received: boolean | VisionSnapshot) => void,
   ): void => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
     switch (command.type) {
+      case 'cbv:request-snapshot':
+        if (this.live) reply(this.playbackSnapshot('live', command.tabId));
+        return;
       case 'cbv:video-analysis':
-        if (command.videoId === this.videoId && (this.playback === 'active' || this.playback === 'paused')) {
+        if (!this.live && command.videoId === this.videoId && (this.playback === 'active' || this.playback === 'paused')) {
           this.overlay.update(command);
         }
         return;

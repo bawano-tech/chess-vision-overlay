@@ -15,6 +15,7 @@ import '../shared/brand.css';
 import './panel.css';
 
 const labels: Record<VisionSnapshot['state'], string> = {
+  live: 'Live streams are not analysed',
   idle: 'Waiting for a video',
   searching: 'Looking for a board',
   tracking: 'Tracking the video',
@@ -218,17 +219,20 @@ function render(receivedAt?: number): void {
   }
   videoIdentity = identity;
   gameId = displayedGame;
-  element('status-row').hidden = !snapshot && !hasTab;
+  const liveStream = snapshot?.state === 'live';
+  element('status-row').hidden = liveStream || (!snapshot && !hasTab);
   const statusLabel = snapshot ? labels[snapshot.state] : hasTab ? 'Waiting for video tracking' : 'No YouTube video tab';
   if (status.textContent !== statusLabel) status.textContent = statusLabel;
   status.dataset.state = snapshot?.state ?? 'idle';
   element('live-dot').hidden = snapshot?.state !== 'tracking';
   mode.hidden = !exploring;
-  details.hidden = !snapshot;
+  details.hidden = !snapshot || liveStream;
   workspace.hidden = !node;
   element('empty').hidden = Boolean(node);
-  element('empty-title').textContent = hasTab || snapshot ? 'Waiting for a position' : 'No YouTube video tab';
-  element('empty-copy').textContent = hasTab || snapshot ? 'Analysis will appear when a chess position is detected.' :
+  element('empty-title').textContent = liveStream ? labels.live : hasTab || snapshot ? 'Waiting for a position' : 'No YouTube video tab';
+  element('empty-copy').textContent = liveStream ?
+    'Chess Board Vision works on recorded videos. Open a recorded video to see the evaluation.' :
+    hasTab || snapshot ? 'Analysis will appear when a chess position is detected.' :
     'Open a chess video on YouTube, then press the extension icon.';
   flip.disabled = !node;
   back.disabled = !exploring;
@@ -273,6 +277,7 @@ function renderDetails(): void {
 
 function receive(snapshot: VisionSnapshot): void {
   const receivedAt = performance.now();
+  if (snapshot.state === 'live') session.reset();
   session.receive(snapshot);
   render(receivedAt);
 }
