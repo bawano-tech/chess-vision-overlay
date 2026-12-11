@@ -33,6 +33,7 @@ let lastReportedState: VisionState | undefined;
 let firstChangeAt: number | undefined;
 let boardMissingSince: number | undefined;
 let openingBoundary: number | undefined;
+let firstBoardTime: number | undefined;
 const timings = { board: [] as number[], classify: [] as number[], latency: [] as number[] };
 
 function measure(values: number[], time: number): void {
@@ -91,6 +92,7 @@ function update(next: FrameContext): void {
   if (newVideo || next.reset) {
     boardMissingSince = undefined;
     openingBoundary = undefined;
+    firstBoardTime = undefined;
     finder.reset();
     readOrientation = true;
     triedOpeningContrast = false;
@@ -115,6 +117,9 @@ function update(next: FrameContext): void {
     pendingSeek = true;
     seekingPosition = true;
     uncertain = true;
+  }
+  if (next.videoId && (next.playback === 'active' || next.playback === 'paused')) {
+    void classifierForBoard().catch(() => {});
   }
   if (changedEpoch || playbackChanged) send(true);
 }
@@ -177,11 +182,15 @@ async function analyze(sample: FrameSample): Promise<void> {
       triedOpeningContrast = false;
       void classifierForBoard().catch(() => {});
     }
-    // The following, higher-resolution crop refines the rectangle before
-    // opening the change gate. All subsequent thumbnails use the same scale.
     stableProbabilities = undefined;
     retryFull = false;
     gate.reset();
+    if (rect && !tracker.current && !seekingPosition) {
+      // The normalized thumbnails can compare the discovery frame with the
+      // refined crop. A disagreement simply requires another crop.
+      firstBoardTime ??= sample.videoTime;
+      gate.sample(gray, rect, sample.videoTime);
+    }
     firstChangeAt = undefined;
     uncertain = !found && !!tracker.current;
     send(before !== finder.rect);
@@ -195,9 +204,10 @@ async function analyze(sample: FrameSample): Promise<void> {
     firstChangeAt ??= sample.sentAt;
   }
   const early = !decision.classify && decision.tryMove && !!tracker.current && !seekingPosition;
-  // An exact opening is safe to recognize from the first verified crop.
-  // Mid-game entry still waits for the change gate to settle.
-  const openingProbe = probeOpening && !decision.classify && !seekingPosition;
+  // With no earlier comparable frame, probe only for the exact opening or a
+  // marked first move after a known gap. A moving startup crop must settle.
+  const openingProbe = probeOpening && !decision.classify && !seekingPosition &&
+    (firstBoardTime === undefined || !decision.movingSquares.length);
   probeOpening = false;
   if (!decision.classify && !early && !openingProbe) {
     if (!decision.moving) {
@@ -228,7 +238,10 @@ async function analyze(sample: FrameSample): Promise<void> {
   if (sample.epoch !== context.epoch) return;
   const previous = tracker.current;
   let orientation = flipped;
-  const firstSeen = Math.max(decision.firstSeen, sample.videoTime - 0.6);
+  // A discovery frame can predate an unseen move. Only the settled
+  // classification supplies a seek time for the newly acquired position.
+  const firstSeen = !previous && firstBoardTime !== undefined ? sample.videoTime :
+    Math.max(decision.firstSeen, sample.videoTime - 0.6);
   let opening = openingOrientation(probabilities);
   if (!early && (usePieceContrast || !triedOpeningContrast)) {
     const orientations = flipOverride === null ? [false, true] : [flipOverride];
@@ -264,7 +277,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     const highlights = inferMoveHighlights(crop, probabilities);
     return tracker.read(probabilities, firstSeen, orientation, turnAfterHighlights(highlights), {
       highlights, transitionOnly, movingSquares: early ? decision.movingSquares : [],
-      openingOnly,
+      openingOnly, firstBoardTime,
       openingBoundary: flipOverride === null && !seekingPosition ? openingBoundary : undefined,
     });
   };
@@ -288,6 +301,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     if (accepted) {
       seekingPosition = false;
       openingBoundary = undefined;
+      firstBoardTime = undefined;
       readOrientation = false;
       pieceContrast = usePieceContrast;
       gate.accept();
