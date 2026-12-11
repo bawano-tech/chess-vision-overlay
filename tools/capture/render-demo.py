@@ -1,4 +1,5 @@
 """Render the capture scenario with the bench board, animation and truth writer."""
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -41,7 +42,13 @@ def board_without_demo_arrows(scenario, board, size, flipped, last, premove, arr
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--opening", action="store_true", help="Render from the first position for startup verification")
+    args = parser.parse_args()
     scenario = json.loads((DATA / "capture-demo.json").read_text())
+    if args.opening:
+        scenario["name"] = "demo-opening"
+        scenario["segments"][1].pop("skip")
     source = list(load_games(DATA / "games.pgn"))[scenario["gameIndex"]]
     game = chess.pgn.Game(headers={"Site": source.headers["Site"]})
     game.add_line(list(source.mainline_moves())[:scenario["stopAfterPly"]])

@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Chess } from 'chess.js';
 import { servePlayer } from '../../bench/runner/server.ts';
 
+const opening = process.argv.includes('--opening');
 const workspace = resolve('bench/out/capture');
 const duration = 46;
 const fps = 30;
@@ -13,7 +14,7 @@ const shots = ['following', 'arrows', 'engine', 'explore', 'settings'];
 await mkdir(workspace, { recursive: true });
 const folder = await mkdtemp(join(workspace, 'take-'));
 const profile = join(folder, 'profile');
-const dist = resolve('dist');
+const dist = resolve(process.env.CBV_CAPTURE_DIST ?? 'dist');
 const player = await servePlayer(resolve('bench/out/videos'), resolve('tools/capture/player.html'), false);
 const events = [];
 let context;
@@ -63,7 +64,7 @@ async function visibleOverlay(client) {
   };
 }
 
-try {
+async function record() {
   context = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.CBV_CHROMIUM_PATH,
     headless: false,
@@ -80,14 +81,20 @@ try {
   const worker = context.serviceWorkers()[0] ??
     await context.waitForEvent('serviceworker', { timeout: 12_000 });
   const [video] = context.pages();
+  if (opening) {
+    await video.route('**/videos/demo-replay.mp4', route =>
+      route.continue({ url: new URL('/videos/demo-opening.mp4', player.url).href }));
+  }
   await video.addInitScript(() => {
     window.addEventListener('message', ({ source, data }) => {
       if (source !== window || data?.source !== 'cbv-bench') return;
       const snapshot = data.snapshot;
       const previous = window.captureSnapshot;
-      if (previous?.state !== snapshot.state || previous?.current?.ply !== snapshot.current?.ply) {
+      if (previous?.state !== snapshot.state || previous?.current?.ply !== snapshot.current?.ply ||
+          Boolean(previous?.boardRect) !== Boolean(snapshot.boardRect)) {
         (window.captureTransitions ??= []).push({
-          media: snapshot.videoTime, state: snapshot.state, current: snapshot.current,
+          media: snapshot.videoTime, received: document.querySelector('video').currentTime,
+          board: Boolean(snapshot.boardRect), state: snapshot.state, current: snapshot.current,
         });
       }
       window.captureSnapshot = snapshot;
@@ -139,8 +146,9 @@ try {
   const line = panel.locator('#lines [data-rank="1"]');
   const mode = panel.locator('#mode');
 
-  const videoCast = await screencast(video, 'video');
-  const panelCast = await screencast(panel, 'panel');
+  const videoCast = opening ? undefined : await screencast(video, 'video');
+  const panelCast = opening ? undefined : await screencast(panel, 'panel');
+  const videoSession = videoCast?.client ?? await context.newCDPSession(video);
   await delay(350);
   const start = await video.evaluate(async () => {
     const time = Date.now() / 1000;
@@ -168,7 +176,7 @@ try {
         exploration: !document.querySelector('#mode').hidden,
         toggled: document.querySelector('#video-arrows').getAttribute('aria-pressed') === 'true',
       })),
-      visibleOverlay(videoCast.client),
+      visibleOverlay(videoSession),
     ]);
     const entry = { name, t: +(Date.now() / 1000 - start).toFixed(3), ...state, ...ui, ...overlay };
     console.log(JSON.stringify(entry));
@@ -184,7 +192,31 @@ try {
   }
 
   await at(11.45);
-  await mark('following');
+  const openingMove = '#video-list .video-move[data-ply="1"]';
+  if (opening) {
+    await panel.waitForFunction(selector =>
+      document.querySelector(selector)?.getAttribute('aria-label') === 'e4' &&
+      document.querySelector('#evaluation').textContent !== '—', openingMove, { timeout: 40_000 });
+    await video.evaluate(() => document.querySelector('video').pause());
+  }
+  const following = await mark('following');
+  if (opening) {
+    const firstMove = await panel.locator(openingMove).first().getAttribute('aria-label');
+    const transitions = await video.evaluate(() => window.captureTransitions);
+    const scores = await panel.evaluate(() => window.captureScores);
+    const firstScore = scores.findIndex(sample => sample.score !== '—');
+    await writeFile(join(folder, 'startup.json'), JSON.stringify({ following, firstMove, transitions, scores }, null, 2));
+    if (firstMove !== 'e4' || following.moves?.[0] !== 'e4' ||
+        firstScore < 0 || scores.slice(firstScore).some(sample => sample.score === '—')) {
+      throw new Error('Opening or evaluation continuity check failed. Inspect ' + folder);
+    }
+    await panel.bringToFront();
+    await panel.screenshot({ path: join(folder, 'following-panel.png'), timeout: 15_000 });
+    await video.bringToFront();
+    await video.screenshot({ path: join(folder, 'following-video.png'), timeout: 15_000 });
+    console.log('Verified opening:', folder);
+    return;
+  }
   await shot('following');
   await at(22.3);
   const before = await mark('before blunder');
@@ -260,6 +292,10 @@ try {
     throw new Error('Take did not verify the blunder, arrows and preview. Inspect ' + folder);
   }
   console.log('Verified take:', folder);
+}
+
+try {
+  await record();
 } finally {
   await context?.close();
   await player.close();
