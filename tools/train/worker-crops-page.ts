@@ -54,33 +54,41 @@ async function crop(source: ImageBitmapSource, rect: VideoRect) {
   }));
 }
 
-async function write(image: ImageData | null, training: boolean): Promise<void> {
-  const tiles = image ? extractRgbTiles(image, bottomFirst) : new Float32Array(64 * 3 * 1024);
-  const bytes = training ? Uint8Array.from(tiles, x => Math.round(x * 255)) : tiles;
-  const response = await fetch('/append-tiles', { method: 'POST', body: bytes.buffer as ArrayBuffer });
+async function write(bytes: ArrayBuffer): Promise<void> {
+  const response = await fetch('/append-tiles', { method: 'POST', body: bytes });
   if (!response.ok) throw new Error(`Could not write tiles (${response.status})`);
 }
 
+async function sampleTraining(prefix: string, record: TrainingRecord): Promise<Float32Array> {
+  const response = await fetch(`${prefix}/${record.file}`);
+  if (!response.ok) throw new Error(`Missing training render ${record.file}`);
+  const source = await createImageBitmap(await response.blob());
+  try {
+    const capture = captureRect(source.width, source.height, record.rect);
+    let image: ImageData;
+    if (record.native) {
+      const rect = roundedRect(record.rect);
+      const bitmap = await createImageBitmap(source, rect.x, rect.y, rect.width, rect.height);
+      image = area(draw(bitmap), { x: 0, y: 0, width: rect.width, height: rect.height });
+    } else {
+      image = area(await crop(source, capture), workerRect(record.rect, capture));
+    }
+    return extractRgbTiles(record.contrast ? enhancePieceContrast(image) : image, bottomFirst);
+  } finally {
+    source.close();
+  }
+}
+
 export async function collectTraining(prefix: string, records: TrainingRecord[]): Promise<void> {
-  for (const record of records) {
-    const response = await fetch(`${prefix}/${record.file}`);
-    if (!response.ok) throw new Error(`Missing training render ${record.file}`);
-    const source = await createImageBitmap(await response.blob());
-    try {
-      const capture = captureRect(source.width, source.height, record.rect);
-      let image: ImageData;
-      if (record.native) {
-        const rect = roundedRect(record.rect);
-        const bitmap = await createImageBitmap(source, rect.x, rect.y, rect.width, rect.height);
-        image = area(draw(bitmap), { x: 0, y: 0, width: rect.width, height: rect.height });
-      } else {
-        image = area(await crop(source, capture), workerRect(record.rect, capture));
-      }
-      await write(record.contrast ? enhancePieceContrast(image) : image, true);
-    } finally {
-      source.close();
+  const pixelsPerBoard = 64 * 3 * 1024;
+  const bytes = new Uint8Array(records.length * pixelsPerBoard);
+  for (let offset = 0; offset < records.length; offset += 4) {
+    const buffers = await Promise.all(records.slice(offset, offset + 4).map(record => sampleTraining(prefix, record)));
+    for (const [index, pixels] of buffers.entries()) {
+      bytes.set(Uint8Array.from(pixels, value => Math.round(value * 255)), (offset + index) * pixelsPerBoard);
     }
   }
+  await write(bytes.buffer);
 }
 
 function loaded(video: HTMLVideoElement, event: 'loadeddata' | 'seeked'): Promise<void> {
@@ -163,7 +171,8 @@ export async function collectVideo(
         let image = await checkedCrop(source);
         if (!image && await search(source)) image = await checkedCrop(source);
         results.push({ found: !!image, edgeError: image && finder.rect ? edgeError(finder.rect, record.rect) : null });
-        await write(image, false);
+        const tiles = image ? extractRgbTiles(image, bottomFirst) : new Float32Array(64 * 3 * 1024);
+        await write(tiles.buffer as ArrayBuffer);
       } finally {
         frame?.close();
       }

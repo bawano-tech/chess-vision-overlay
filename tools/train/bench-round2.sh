@@ -12,6 +12,10 @@ run() {
   local group=$1
   shift
   local log="$out/bench-$phase-$suite-$group.log"
+  local prior
+  prior=$(sed -n 's/^Reports: //p' "$log" 2>/dev/null || :)
+  prior=${prior%'.{json,md}'}.json
+  if [[ -n "$prior" && -s "$prior" ]]; then return; fi
   if ! { time timeout 1800 npm run bench -- --suite "$suite" "$@"; } > "$log" 2>&1; then
     mv "$log" "$log.attempt-1"
     { time timeout 1800 npm run bench -- --suite "$suite" "$@"; } > "$log" 2>&1

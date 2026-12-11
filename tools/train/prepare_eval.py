@@ -93,10 +93,13 @@ def video_frames(path, scenario, add):
                 ffmpeg.kill()
 
 
-def bench_videos(bench, suite, channels):
+def bench_videos(bench, suite, channels, clips):
     scenarios = json.loads((DATA / "scenarios.json").read_text())
+    selected = [scenario for scenario in scenarios[suite] if not clips or scenario["name"] in clips]
+    if clips and len(clips) != len(selected):
+        raise ValueError(f"Unknown or repeated clip name for {suite}")
     with dataset(f"bench-{suite}", channels) as add:
-        for scenario in scenarios[suite]:
+        for scenario in selected:
             video_frames(bench / "videos", scenario, add)
 
 
@@ -125,6 +128,7 @@ def fenshot(root, channels):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channels", type=int, choices=(1, 3), default=1)
+    parser.add_argument("--videos", help="Comma-separated clips of a video suite")
     parser.add_argument("--bench", type=Path, default=OUT / "bench")
     parser.add_argument("--fenshot-fixtures", type=Path)
     parser.add_argument("sources", nargs="+", choices=("youtube", "tiles", "standard", "smoke", "fenshot"))
@@ -139,4 +143,4 @@ if __name__ == "__main__":
                 parser.error("--fenshot-fixtures is required for fenshot")
             fenshot(args.fenshot_fixtures, args.channels)
         else:
-            bench_videos(args.bench, source, args.channels)
+            bench_videos(args.bench, source, args.channels, args.videos.split(",") if args.videos else None)

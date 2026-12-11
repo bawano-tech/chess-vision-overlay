@@ -1,6 +1,6 @@
 /** Collect production-sized browser crops as fixed-size binary batches. */
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
@@ -20,8 +20,11 @@ const tileBytes = 64 * 3 * 1024 * (training ? 1 : 4);
 const baseDir = training ? join(out, 'worker-train-frames') : join(bench, 'videos');
 const asUrl = path => '/@fs/' + path.split('/').map(encodeURIComponent).join('/').replace(/^\//, '');
 await mkdir(training ? out : join(out, 'eval-rgb'), { recursive: true });
-const output = await open(result + '.tmp', 'w');
-let batches = 0;
+const resume = training && process.env.CBV_WORKER_TRAIN_RESUME;
+if (resume) await copyFile(resume, result + '.tmp');
+const output = await open(result + '.tmp', resume ? 'a' : 'w');
+let batches = Math.floor((await output.stat()).size / tileBytes);
+if (resume) await output.truncate(batches * tileBytes);
 let decoded;
 const server = await createServer({
   configFile: false, logLevel: 'error',
@@ -55,12 +58,13 @@ const server = await createServer({
           const chunks = [];
           for await (const chunk of request) chunks.push(chunk);
           const data = Buffer.concat(chunks);
-          if (request.method !== 'POST' || data.length !== tileBytes) {
+          const count = data.length / tileBytes;
+          if (request.method !== 'POST' || !Number.isInteger(count) || count < 1 || count > (training ? 32 : 1)) {
             response.writeHead(400).end();
             return;
           }
           await output.writeFile(data);
-          batches++;
+          batches += count;
           response.writeHead(204).end();
         })().catch(error => {
           console.error(error);
@@ -107,12 +111,16 @@ try {
   const records = [];
   if (training) {
     const sourceRecords = JSON.parse(await readFile(join(baseDir, 'manifest.json'), 'utf8'));
-    for (let i = 0; i < sourceRecords.length; i += 32) {
+    if (batches > sourceRecords.length) throw new Error('Resume file is longer than the training manifest');
+    records.push(...sourceRecords.slice(0, batches));
+    if (batches) console.log(`Resuming from ${batches} training boards`);
+    const start = batches;
+    for (let i = start; i < sourceRecords.length; i += 32) {
       const batch = sourceRecords.slice(i, i + 32);
       await page.evaluate(({ url, batch }) => window.workerCrops.collectTraining(url, batch),
         { url: asUrl(baseDir), batch });
       records.push(...batch);
-      if (i % 160 === 0) console.log(`Sampled ${records.length}/${sourceRecords.length}`);
+      if ((i - start) % 160 === 0) console.log(`Sampled ${records.length}/${sourceRecords.length}`);
     }
   } else {
     const suites = JSON.parse(await readFile('bench/data/scenarios.json', 'utf8'));

@@ -265,6 +265,11 @@ toward the deployed weights and writes them into the existing ONNX graph.
 The convolution operators, quantization scales, and tensor interface are
 shared across all four candidates.
 
+To resume sampling the training images, copy the partial `worker-train.tmp`
+to a separate file and set `CBV_WORKER_TRAIN_RESUME` to that file. Keep the
+same rendered manifest. Sampling trims an incomplete final board and starts
+at the next manifest record.
+
 For held-out evaluation, generate the same smoke and standard videos and
 500 test exports as above. Pack the native crops and the goldens using
 `--channels 3`. Then use Chromium to collect the production-sized crops.
@@ -272,6 +277,7 @@ For held-out evaluation, generate the same smoke and standard videos and
 ```bash
 time timeout 1800 nice -n 8 node tools/train/worker-crops.mjs smoke
 bash tools/train/worker-standard.sh
+bash tools/train/worker-standard.sh native
 timeout 900 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/baseline.onnx"
 CBV_VISION_TEST_MODEL="$CBV_TRAIN_OUT/refit-55.onnx" \
   timeout 600 node test/vision-accuracy.mjs
