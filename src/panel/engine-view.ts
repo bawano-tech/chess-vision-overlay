@@ -51,7 +51,7 @@ export class EngineView {
     });
   }
 
-  reset(note: string, terminal?: { text: string; whitePercent: number }): void {
+  reset(note: string, terminal?: { text: string; whitePercent: number }, keepEvaluation = false): void {
     this.terminal = Boolean(terminal);
     this.pointerRank = this.focusRank = undefined;
     this.rows.clear();
@@ -60,7 +60,15 @@ export class EngineView {
     this.stats.textContent = '';
     this.note.textContent = note;
     this.note.hidden = false;
-    this.setEval(terminal?.text ?? '—', (terminal?.whitePercent ?? 50) / 100);
+    const score = this.evaluation.textContent;
+    if (keepEvaluation && !terminal && score && score !== '—') {
+      this.evaluation.toggleAttribute('data-pending', true);
+      this.bar.toggleAttribute('data-pending', true);
+      this.evaluation.setAttribute('aria-label', 'Previous white evaluation');
+      this.bar.setAttribute('aria-label', `Previous white evaluation ${score}. Updating`);
+    } else {
+      this.setEval(terminal?.text ?? '—', (terminal?.whitePercent ?? 50) / 100);
+    }
   }
 
   setNote(text: string): void {
@@ -118,6 +126,9 @@ export class EngineView {
   }
 
   private setEval(text: string, share: number): void {
+    this.evaluation.removeAttribute('data-pending');
+    this.bar.removeAttribute('data-pending');
+    this.evaluation.setAttribute('aria-label', 'White evaluation');
     this.evaluation.textContent = text;
     this.bar.setAttribute('aria-label', text === '—' ? 'Evaluation pending' : `White evaluation ${text}`);
     this.fill.style.setProperty('--white-share', String(share));

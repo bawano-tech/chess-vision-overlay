@@ -190,7 +190,7 @@ const engine = new EngineClient(result => {
   }
 });
 
-function resetAnalysis(): void {
+function resetAnalysis(keepEvaluation: boolean): void {
   engineLines = [];
   latestLines = [];
   renderArrows();
@@ -204,7 +204,7 @@ function resetAnalysis(): void {
       whitePercent: mate ? (whiteWins ? 100 : 0) : 50,
     });
   } else {
-    engineView.reset(position ? analysisNote() : 'Position unavailable');
+    engineView.reset(position ? analysisNote() : 'Position unavailable', undefined, keepEvaluation);
   }
 }
 
@@ -212,7 +212,8 @@ function render(receivedAt?: number): void {
   const { snapshot, node, exploring } = session;
   const identity = snapshot ? JSON.stringify([snapshot.tabId, snapshot.videoId]) : null;
   const displayedGame = session.mainGame?.id;
-  const contextChanged = videoIdentity !== identity || gameId !== displayedGame;
+  const videoChanged = videoIdentity !== identity;
+  const contextChanged = videoChanged || gameId !== displayedGame;
   if (contextChanged) {
     flipOverride = null;
     board?.clearDrawings();
@@ -221,10 +222,13 @@ function render(receivedAt?: number): void {
   gameId = displayedGame;
   const liveStream = snapshot?.state === 'live';
   element('status-row').hidden = liveStream || (!snapshot && !hasTab);
-  const statusLabel = snapshot ? labels[snapshot.state] : hasTab ? 'Waiting for video tracking' : 'No YouTube video tab';
+  const reading = snapshot?.boardRect && !snapshot.current && !snapshot.games.length &&
+    (snapshot.state === 'tracking' || snapshot.state === 'uncertain' || snapshot.state === 'paused');
+  const statusLabel = reading ? 'Reading the board' :
+    snapshot ? labels[snapshot.state] : hasTab ? 'Waiting for video tracking' : 'No YouTube video tab';
   if (status.textContent !== statusLabel) status.textContent = statusLabel;
   status.dataset.state = snapshot?.state ?? 'idle';
-  element('live-dot').hidden = snapshot?.state !== 'tracking';
+  element('live-dot').hidden = reading || snapshot?.state !== 'tracking';
   mode.hidden = !exploring;
   details.hidden = !snapshot || liveStream;
   workspace.hidden = !node;
@@ -245,7 +249,7 @@ function render(receivedAt?: number): void {
     const changedFen = currentFen !== (node?.fen ?? '');
     currentFen = node?.fen ?? '';
     currentPosition = readPosition(currentFen);
-    if (changedFen) resetAnalysis();
+    if (changedFen || videoChanged) resetAnalysis(!videoChanged);
   }
   engine.analyse(snapshot && node && currentPosition ? {
     tabId: mock ? -1 : snapshot.tabId, videoId: snapshot.videoId, fen: currentFen, exploring, terminal: currentPosition.isEnd(),

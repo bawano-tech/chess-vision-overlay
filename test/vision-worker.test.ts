@@ -5,7 +5,7 @@ import type { FrameContext, FrameSample, WorkerSnapshot } from '../src/vision/fr
 
 const rect = { x: 0, y: 0, width: 256, height: 256 };
 const squares = Array.from({ length: 64 }, (_, square) => square);
-const mocks = vi.hoisted(() => ({ classify: vi.fn(), gate: vi.fn(), visible: true }));
+const mocks = vi.hoisted(() => ({ classify: vi.fn(), gate: vi.fn(), load: vi.fn(), visible: true }));
 
 vi.mock('../src/vision/board-finder', () => ({
   BoardFinder: class {
@@ -26,7 +26,7 @@ vi.mock('../src/vision/change-gate', () => ({
 }));
 
 vi.mock('../src/vision/classifier', () => ({
-  OnnxSquareClassifier: { load: async () => ({ classify: mocks.classify }) },
+  OnnxSquareClassifier: { load: mocks.load },
 }));
 
 function probabilities(fen: string, flipped: boolean): Float32Array {
@@ -41,6 +41,7 @@ function probabilities(fen: string, flipped: boolean): Float32Array {
 }
 
 async function setup() {
+  mocks.load.mockResolvedValue({ classify: mocks.classify });
   vi.resetModules();
   const snapshots: WorkerSnapshot[] = [];
   let done: (() => void) | undefined;
@@ -71,10 +72,10 @@ async function setup() {
       type: 'context', context: { epoch: ++epoch, videoId: 'video', videoTime, playback: 'active', reset },
     } });
   };
-  const sample = async (time: number, fen: string, flipped = false, classify = true, mode: 'search' | 'crop' = 'crop', visible = true) => {
+  const sample = async (time: number, fen: string, flipped = false, classify = true, mode: 'search' | 'crop' = 'crop', visible = true, movingSquares: number[] = [], firstSeen = time) => {
     mocks.visible = visible;
     mocks.classify.mockResolvedValue(probabilities(fen, flipped));
-    mocks.gate.mockReturnValue({ classify, tryMove: false, moving: !classify, firstSeen: time, squares, movingSquares: [] });
+    mocks.gate.mockReturnValue({ classify, tryMove: false, moving: !classify, firstSeen, squares, movingSquares });
     await new Promise<void>(resolve => {
       done = resolve;
       worker.onmessage({ data: {
@@ -220,4 +221,36 @@ it('corrects a mirrored mid-game reading from where the pawns stand', async () =
   const game = read.games.find(g => g.id === read.current?.gameId)!;
   expect(game.flipped).toBe(false);
   expect(game.startFen.split(' ')[0]).toBe(other.fen().split(' ')[0]);
+});
+
+it('starts classifier loading before a board is found', async () => {
+  const { sample } = await setup();
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+  await sample(0, DEFAULT_POSITION, false, false, 'search', false);
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+});
+
+it('uses the search frame for stability and publishes a settled midgame crop with a provisional turn', async () => {
+  const { sample } = await setup();
+  const board = new Chess();
+  for (const move of ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6']) board.move(move);
+  await sample(2, board.fen(), false, false, 'search');
+  expect(mocks.gate).toHaveBeenCalledTimes(1);
+  const position = await sample(2.13, board.fen());
+  expect(position.games[0]).toMatchObject({ startTurnKnown: false, moves: [] });
+  expect(position.games[0].startFen.split(' ').slice(0, 4)).toEqual(board.fen().split(' ').slice(0, 4));
+  expect(position.current?.ply).toBe(0);
+});
+
+it('ignores a moving opening crop and starts at the legal move once it settles', async () => {
+  const { sample } = await setup();
+  const board = new Chess();
+  await sample(2, board.fen(), false, false, 'search');
+  const moving = await sample(2.08, board.fen(), false, false, 'crop', true, [44, 52]);
+  expect(moving.current).toBeNull();
+  const crossing = await sample(2.13, board.move('e3').after, false, false, 'crop', true, [44, 52]);
+  expect(crossing.current).toBeNull();
+
+  const settled = await sample(2.26, new Chess().move('e4').after, false, true, 'crop', true, [], 2);
+  expect(settled.games[0].moves).toEqual([expect.objectContaining({ san: 'e4', videoTime: 2.26 })]);
 });

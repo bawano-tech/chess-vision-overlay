@@ -2,6 +2,7 @@ import { Chess, DEFAULT_POSITION, type Color, type Move, type Square } from 'che
 import { PIECE_CLASSES, type PieceCode, type TrackedGame, type VisionSnapshot } from '../shared/contracts';
 
 import { searchMoveBurst } from './move-burst';
+import { recoverOpening } from './opening-recovery';
 
 const CLASSES = PIECE_CLASSES.length;
 const START = DEFAULT_POSITION.split(' ')[0];
@@ -41,8 +42,11 @@ function initialFen(placement: string, turn: Color, inferRights = false): string
   if (squares.filter((tile) => tile === 'K').length !== 1 || squares.filter((tile) => tile === 'k').length !== 1) return null;
   if ([...squares.slice(0, 8), ...squares.slice(56)].some((piece) => piece?.toLowerCase() === 'p')) return null;
   for (const side of ['white', 'black']) {
-    const pieces = squares.filter((piece) => piece && (piece === piece.toUpperCase()) === (side === 'white'));
-    if (pieces.length > 16 || pieces.filter((piece) => piece?.toLowerCase() === 'p').length > 8) return null;
+    const pieces = squares.filter(piece => piece && (piece === piece.toUpperCase()) === (side === 'white'));
+    const count = (role: string) => pieces.filter(piece => piece?.toLowerCase() === role).length;
+    const promoted = Math.max(0, count('q') - 1) +
+      ['n', 'b', 'r'].reduce((total, role) => total + Math.max(0, count(role) - 2), 0);
+    if (pieces.length > 16 || count('p') + promoted > 8) return null;
   }
   const rights = inferRights ? [
     squares[60] === 'K' && squares[63] === 'R' ? 'K' : '',
@@ -80,6 +84,7 @@ interface ReadingOptions {
   /** First rectangle after a confirmed boardless gap and automatic reorientation. */
   openingBoundary?: number;
   openingOnly?: boolean;
+  firstBoardTime?: number;
 }
 
 const squareIndex = (square: string) => (8 - Number(square[1])) * 8 + square.charCodeAt(0) - 97;
@@ -142,19 +147,27 @@ export class GameTracker {
     const holding = !!previousMove && matchesHighlight(previousMove.uci);
 
     const boundary = options.openingBoundary;
-    if (boundary !== undefined && !this.seeking && game && !game.parent && game.moves.length > 1 &&
-        game.flipped !== flipped && confident >= 60) {
-      // A repeated opening beyond a boardless cut can belong to the next
-      // game. Reconstruct only an exact standard start or its unique first
-      // move before considering a restore into the old game.
-      const firstMoves = difference(classes(START), top) === 2 ? new Chess().moves({ verbose: true })
-        .filter(move => move.after.split(' ')[0] === placement) : [];
-      const firstMove = firstMoves.length === 1 ? firstMoves[0] : undefined;
-      if (placement === START || (firstMove && (!options.openingOnly || matchesHighlight(firstMove.lan)))) {
-        const opening = this.start(DEFAULT_POSITION, boundary, flipped, false);
+    const startsNewGame = boundary !== undefined && game && !game.parent && game.moves.length > 1 && game.flipped !== flipped;
+    const acquiring = !game && options.firstBoardTime !== undefined;
+    if (!this.seeking && (acquiring || startsNewGame) && !transitionOnly && !unsettled.length && confident >= (startsNewGame ? 60 : 62)) {
+      const start = classes(START);
+      const changed = difference(start, top);
+      const canRecover = changed <= 16 && (confident >= 62 || changed === 2) &&
+        (!options.openingOnly || highlights.length > 0) && top.every((tile, i) =>
+          tile === start[i] || probabilities[(flipped ? 63 - i : i) * CLASSES + tile] >= 0.65);
+      // A boardless cut still permits history restore beyond the first move.
+      const turn = acquiring ? (turnHint === 'w' ? 'white' : turnHint === 'b' ? 'black' : undefined) : undefined;
+      const useHighlight = highlights.length > 0 && (acquiring || options.openingOnly);
+      const line = placement === START ? [] : canRecover ?
+        recoverOpening(placement, turn, uci => !useHighlight || matchesHighlight(uci), startsNewGame ? 1 : undefined) : undefined;
+      if (line) {
+        const opening = this.start(DEFAULT_POSITION, boundary ?? options.firstBoardTime ?? time, flipped, false);
         opening.startTurnKnown = true;
-        if (firstMove) {
-          this.advance(opening, 0, { line: [firstMove], startFen: DEFAULT_POSITION, score: 0 }, time, flipped);
+        if (line.length) {
+          const board = new Chess();
+          this.advance(opening, 0, {
+            line: line.map(uci => board.move(uci)), startFen: DEFAULT_POSITION, score: 0,
+          }, time, flipped);
         }
         this.pending = null;
         return true;

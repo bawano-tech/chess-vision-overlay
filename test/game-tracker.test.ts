@@ -128,3 +128,59 @@ it('reports uncertainty when a piece disappears without a readable destination',
   expect(tracker.read(reading(moves[0].after), 1.125)).toBe(true);
   expect(tracker.current?.ply).toBe(1);
 });
+
+it.each([false, true])('recovers a unique six-ply opening, flipped %s', flipped => {
+  const tracker = new GameTracker();
+  const board = new Chess();
+  const opening = ['e4', 'a5', 'e5', 'a4', 'e6', 'a3'];
+  for (const move of opening) board.move(move);
+
+  expect(tracker.read(reading(board.fen(), flipped), 2, flipped, undefined, { firstBoardTime: 1.8 })).toBe(true);
+  expect(tracker.game?.startFen).toBe(moves[0].before);
+  expect(tracker.game?.moves.map(move => move.san)).toEqual(opening);
+  expect(tracker.current?.ply).toBe(6);
+  expect(tracker.read(reading(board.move('exf7+').after, flipped), 3, flipped)).toBe(true);
+  expect(tracker.game?.moves.at(-1)?.san).toBe('exf7+');
+});
+
+it('uses the last-move highlight to distinguish opening move orders', () => {
+  const tracker = new GameTracker();
+  const board = new Chess();
+  for (const move of ['e4', 'e5', 'Nf3']) board.move(move);
+
+  expect(tracker.read(reading(board.fen()), 2, false, 'b', {
+    firstBoardTime: 1.8, highlights: [{ from: 62, to: 45, piece: 'N' }],
+  })).toBe(true);
+  expect(tracker.game?.moves.map(move => move.san)).toEqual(['e4', 'e5', 'Nf3']);
+});
+
+it('publishes the observed placement when opening move orders are ambiguous', () => {
+  const tracker = new GameTracker();
+  const board = new Chess();
+  for (const move of ['e4', 'e5', 'Nf3']) board.move(move);
+
+  expect(tracker.read(reading(board.fen()), 2, false, undefined, { firstBoardTime: 1.8 })).toBe(true);
+  expect(tracker.game).toMatchObject({ startTurnKnown: false, moves: [] });
+  expect(tracker.game?.startFen.split(' ')[0]).toBe(board.fen().split(' ')[0]);
+});
+
+it('rejects a material count that would require promoting a pawn still on the board', () => {
+  const tracker = new GameTracker();
+  const impossible = 'rnb1kbnr/pppppppp/3q4/8/8/2Q5/PPPPPPPP/R1BQKBNR w KQkq - 0 1';
+  expect(tracker.read(reading(impossible), 2)).toBe(false);
+  expect(tracker.current).toBeNull();
+});
+
+it('restores a known multi-ply position after a boardless gap and flip', () => {
+  const tracker = new GameTracker();
+  const board = new Chess();
+  tracker.read(reading(board.fen()), 0);
+  ['e4', 'e5', 'Nf3', 'Nc6'].forEach((move, i) => tracker.read(reading(board.move(move).after), i + 1));
+  board.undo();
+
+  expect(tracker.read(reading(board.fen(), true), 10, true, 'b', {
+    openingBoundary: 10, highlights: [{ from: 1, to: 18, piece: 'N' }],
+  })).toBe(true);
+  expect(tracker.current).toEqual({ gameId: '1', ply: 3 });
+  expect(tracker.games).toHaveLength(1);
+});
