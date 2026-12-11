@@ -1,8 +1,12 @@
 import type { VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
 import type { FrameContext, FrameSample, PlaybackState } from '../vision/frame-messages';
 import { emitBenchSnapshot } from './bench-hook';
+import { captureSlot } from './bench-phase';
 
 const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '');
+const capturePhase = import.meta.env.VITE_BENCH === '1' &&
+  ['localhost', '127.0.0.1'].includes(location.hostname)
+  ? Number(new URL(location.href).searchParams.get('capturePhaseMs')) : 0;
 const events = ['loadeddata', 'emptied', 'resize', 'play', 'pause', 'ended', 'seeking', 'seeked'] as const;
 
 function videoIdFromUrl(): string {
@@ -36,6 +40,7 @@ class Capture {
   private sequence = 0;
   private inFlight: number | undefined;
   private lastSampleAt = -Infinity;
+  private lastSampleMediaTime = -Infinity;
   private board: VideoRect | null = null;
   private width = 0;
   private height = 0;
@@ -167,6 +172,7 @@ class Capture {
     if (reset || changed || flipOverride !== undefined) {
       this.epoch++;
       this.lastSampleAt = -Infinity;
+      this.lastSampleMediaTime = -Infinity;
       this.sendContext(reset, flipOverride);
     }
   }
@@ -191,7 +197,10 @@ class Capture {
       video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return;
     const interval = this.playback === 'paused' ? (now < this.pausedBurstUntil ? 125 : 1000) :
       !this.board ? 500 : now < this.burstUntil ? 125 : this.still ? 1000 : 250;
-    if (now - this.lastSampleAt < interval - 4) return;
+    if (import.meta.env.VITE_BENCH === '1' && capturePhase > 0 && this.playback === 'active') {
+      const slot = captureSlot(videoTime, interval, capturePhase, video.playbackRate);
+      if (slot < 0 || slot <= captureSlot(this.lastSampleMediaTime, interval, capturePhase, video.playbackRate)) return;
+    } else if (now - this.lastSampleAt < interval - 4) return;
 
     const started = performance.now();
     const source = cropRect(video, this.board);
@@ -202,6 +211,7 @@ class Capture {
     const resizeHeight = mode === 'search' ? Math.max(1, Math.round(640 * source.height / source.width)) : 512;
     this.inFlight = sequence;
     this.lastSampleAt = now;
+    if (import.meta.env.VITE_BENCH === '1') this.lastSampleMediaTime = videoTime;
     const info = {
       token: this.token, sequence, epoch, mode, captureRect: source, videoTime,
       sentAt: performance.timeOrigin + started,
