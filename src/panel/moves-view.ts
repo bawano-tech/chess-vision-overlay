@@ -1,3 +1,4 @@
+import type { TrackedGame } from '../shared/contracts';
 import type { PanelSession, PositionNode } from './session';
 import { videoRows } from './session';
 
@@ -8,6 +9,10 @@ function moveButton(label: string, className: string, action: () => void): HTMLB
   button.textContent = label;
   button.addEventListener('click', action);
   return button;
+}
+
+function numberedMove(number: number, side: 'white' | 'black', san: string): string {
+  return side === 'white' ? `${number}. ${san}` : `${number}…${san}`;
 }
 
 export class MovesView {
@@ -29,42 +34,33 @@ export class MovesView {
   ) {}
 
   update(session: PanelSession): void {
-    const games = session.snapshot?.games ?? [];
+    const trackedGames = session.snapshot?.games ?? [];
+    const games = trackedGames.filter(game => !game.parent);
     const key = JSON.stringify(games.map(game => game.id));
     if (key !== this.gamesKey) {
       this.gamesKey = key;
       this.games.replaceChildren(...games.map((game, i) => new Option(`Game ${i + 1}`, game.id)).reverse());
     }
-    const game = session.game;
+    const game = session.mainGame;
     this.video.hidden = !game;
     if (game) {
       if (this.games.value !== game.id) this.games.value = game.id;
       // Snapshots may revise a move after a seek or a tracker correction.
-      const moveKey = JSON.stringify([game.id, game.startFen, game.startVideoTime, game.moves]);
+      const lines = trackedGames.filter(game => game.parent);
+      const moveKey = JSON.stringify([game, lines]);
       if (moveKey !== this.movesKey) {
         this.movesKey = moveKey;
-        const start = this.videoMove('Start', game.id, 0, game.startVideoTime, ' video-start');
-        const rows = videoRows(game).map(row => {
-          const element = document.createElement('div');
-          element.className = 'move-row';
-          const number = document.createElement('span');
-          number.className = 'move-number';
-          number.textContent = `${row.number}.`;
-          element.append(number);
-          for (const move of [row.white, row.black]) {
-            element.append(move ? this.videoMove(move.san, game.id, move.ply, move.videoTime)
-              : document.createElement('span'));
-          }
-          return element;
-        });
         const scroll = this.list.scrollTop;
-        this.list.replaceChildren(start, ...rows);
+        this.list.replaceChildren(...this.videoHistory(game, lines));
         this.list.scrollTop = scroll;
         this.highlighted = null;
       }
       const node = session.node;
+      const anchor = node?.ply === 0 ? session.game?.parent : undefined;
       const selected = node && !node.parent && !session.exploring
-        ? this.list.querySelector<HTMLElement>(`[data-ply="${node.ply}"]`) : null;
+        ? this.list.querySelector<HTMLElement>(
+          `[data-game-id="${CSS.escape(anchor?.gameId ?? node.gameId)}"][data-ply="${anchor?.ply ?? node.ply}"]`,
+        ) : null;
       if (selected !== this.highlighted) {
         this.highlighted?.removeAttribute('aria-current');
         this.highlighted = selected;
@@ -91,8 +87,64 @@ export class MovesView {
     for (const root of roots) this.branch(root, activeVariation);
   }
 
+  private videoHistory(main: TrackedGame, lines: TrackedGame[]): HTMLElement[] {
+    const branches = new Map<string, TrackedGame[]>();
+    for (const line of lines) {
+      const { gameId, ply } = line.parent!;
+      const key = JSON.stringify([gameId, ply]);
+      const siblings = branches.get(key) ?? [];
+      siblings.push(line);
+      branches.set(key, siblings);
+    }
+
+    const appendLines = (container: HTMLElement, gameId: string, ply: number, label: string) => {
+      for (const line of branches.get(JSON.stringify([gameId, ply])) ?? []) {
+        const element = document.createElement('div');
+        element.className = 'video-line';
+        const heading = document.createElement('span');
+        heading.className = 'video-line-heading';
+        heading.textContent = `Line after ${label}`;
+        element.append(heading);
+        appendLines(element, line.id, 0, label);
+        for (const row of videoRows(line)) {
+          for (const side of ['white', 'black'] as const) {
+            const move = row[side];
+            if (!move) continue;
+            const notation = numberedMove(row.number, side, move.san);
+            element.append(this.videoMove(notation, line.id, move.ply, move.videoTime));
+            appendLines(element, line.id, move.ply, notation);
+          }
+        }
+        container.append(element);
+      }
+    };
+
+    const start = document.createElement('div');
+    start.append(this.videoMove('Start', main.id, 0, main.startVideoTime, ' video-start'));
+    appendLines(start, main.id, 0, 'start');
+    const rows = videoRows(main).map(row => {
+      const element = document.createElement('div');
+      element.className = 'move-row';
+      const number = document.createElement('span');
+      number.className = 'move-number';
+      number.textContent = `${row.number}.`;
+      element.append(number);
+      for (const side of ['white', 'black'] as const) {
+        const move = row[side];
+        if (!move) continue;
+        const button = this.videoMove(move.san, main.id, move.ply, move.videoTime);
+        button.dataset.side = side;
+        element.append(button);
+        appendLines(element, main.id, move.ply, numberedMove(row.number, side, move.san));
+      }
+      return element;
+    });
+    return [start, ...rows];
+  }
+
   private videoMove(san: string, gameId: string, ply: number, time: number, extraClass = ''): HTMLButtonElement {
     const button = moveButton(san, 'video-move' + extraClass, () => this.seek(gameId, ply));
+    button.dataset.gameId = gameId;
     button.dataset.ply = String(ply);
     const seconds = Math.floor(time);
     button.title = `Seek to ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

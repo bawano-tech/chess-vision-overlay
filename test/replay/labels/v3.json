@@ -1,0 +1,548 @@
+{
+  "video": "v3",
+  "trueGames": 1,
+  "source": "Screenshot read in the printed White-side coordinates. Side to move from the highlighted last-move destination or the adjacent printed boards and crops.",
+  "notes": "This is one game with commentary branches. At 251–252 s the board returns to the position after ...Nc4, then 15.Qe2 follows. At 322 s the board returns to Rxc8+ so Black can switch from ...Rxc8 to ...Qxc8. The loading spinner on checkpoint 23 obscures part of g5, but the moved black pawn and both highlight squares remain identifiable and an earlier crop shows the same settled board.",
+  "checkpoints": [
+    {
+      "file": "v3-00.png",
+      "videoTime": 129.368089,
+      "status": "position",
+      "fen": "r1bqkb1r/pp2pppp/2np4/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R w",
+      "source": "Board and last-move evidence: d6."
+    },
+    {
+      "file": "v3-01.png",
+      "videoTime": 139.499323,
+      "status": "animation",
+      "fen": "r1bqkb1r/pp2pppp/1nnp4/1Bp1P3/3P4/2P2N2/PP3PPP/RNBQK2R b",
+      "source": "The black c5 pawn is being dragged onto the occupied d4 square. The white bishop move Bc4–b5 is the last committed move, as seen in the preceding crop."
+    },
+    {
+      "file": "v3-02.png",
+      "videoTime": 149.624161,
+      "status": "position",
+      "fen": "r1bqkb1r/1p2pppp/pnnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R w",
+      "source": "Board and last-move evidence: a6."
+    },
+    {
+      "file": "v3-03.png",
+      "videoTime": 159.76542,
+      "status": "position",
+      "fen": "r1bqkb1r/1p2pppp/pnnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R w",
+      "source": "Board and last-move evidence: a6."
+    },
+    {
+      "file": "v3-04.png",
+      "videoTime": 169.905037,
+      "status": "position",
+      "fen": "r2qkb1r/4pppp/pnpp4/4P3/3P2b1/5N2/PP3PPP/RNBQ1RK1 w",
+      "source": "Board and last-move evidence: Bg4."
+    },
+    {
+      "file": "v3-05.png",
+      "videoTime": 180.027478,
+      "status": "position",
+      "fen": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 b",
+      "source": "Board and last-move evidence: Nc3."
+    },
+    {
+      "file": "v3-06.png",
+      "videoTime": 190.165884,
+      "status": "position",
+      "fen": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 b",
+      "source": "Board and last-move evidence: Nc3."
+    },
+    {
+      "file": "v3-07.png",
+      "videoTime": 200.290742,
+      "status": "position",
+      "fen": "r2qkb1r/5ppp/pnp1p3/3pP2b/3PN3/5N1P/PP3PP1/R1BQ1RK1 w",
+      "source": "Board and last-move evidence: d5."
+    },
+    {
+      "file": "v3-08.png",
+      "videoTime": 210.424672,
+      "status": "position",
+      "fen": "r3kb1r/3q1ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/R2Q1RK1 w",
+      "source": "Board and last-move evidence: Qd7."
+    },
+    {
+      "file": "v3-09.png",
+      "videoTime": 220.553576,
+      "status": "position",
+      "fen": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP3PP1/2RQ1RK1 w",
+      "source": "Board and last-move evidence: Nc4."
+    },
+    {
+      "file": "v3-10.png",
+      "videoTime": 230.694205,
+      "status": "position",
+      "fen": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP3PP1/2RQ1RK1 w",
+      "source": "Board and last-move evidence: Nc4."
+    },
+    {
+      "file": "v3-11.png",
+      "videoTime": 240.838117,
+      "status": "position",
+      "fen": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/3P3N/4B2P/Pn3PP1/2RQ1RK1 w",
+      "source": "Board and last-move evidence: Nxb2."
+    },
+    {
+      "file": "v3-12.png",
+      "videoTime": 250.960569,
+      "status": "position",
+      "fen": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/3P2QN/4B2P/Pn3PP1/2R2RK1 b",
+      "source": "Board and last-move evidence: Qg4."
+    },
+    {
+      "file": "v3-13.png",
+      "videoTime": 261.088461,
+      "status": "position",
+      "fen": "r3k2r/3qbpp1/p1p1p1bp/3pP3/2nP4/1P2BNNP/P3QPP1/2R2RK1 b",
+      "source": "Board and last-move evidence: b3."
+    },
+    {
+      "file": "v3-14.png",
+      "videoTime": 271.212101,
+      "status": "position",
+      "fen": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QNNP/P4PP1/2R2RK1 w",
+      "source": "Board and last-move evidence: O-O."
+    },
+    {
+      "file": "v3-15.png",
+      "videoTime": 281.347963,
+      "status": "animation",
+      "fen": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QN1P/P3NPP1/2R2RK1 b",
+      "source": "Black’s rook from f8 is held over c8. White’s Ng3–e2 move is the last committed move, as seen in the preceding crop."
+    },
+    {
+      "file": "v3-16.png",
+      "videoTime": 291.485551,
+      "status": "position",
+      "fen": "r1r3k1/3qbppb/p1p1p2p/3pP3/3P4/1P1NQN1P/P4PP1/2R2RK1 b",
+      "source": "Board and last-move evidence: Nd3."
+    },
+    {
+      "file": "v3-17.png",
+      "videoTime": 301.62904,
+      "status": "position",
+      "fen": "r1r3k1/3qbpp1/p1p1p2p/3pP3/3P4/1P1Q1N1P/P4PP1/2R2RK1 b",
+      "source": "Board and last-move evidence: Qxd3."
+    },
+    {
+      "file": "v3-18.png",
+      "videoTime": 311.769862,
+      "status": "position",
+      "fen": "r1r3k1/3q1pp1/p3p2p/2bpP3/8/1P1Q1N1P/P1R2PP1/5RK1 b",
+      "source": "Board and last-move evidence: Rc2."
+    },
+    {
+      "file": "v3-19.png",
+      "videoTime": 321.9107,
+      "status": "position",
+      "fen": "2r3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 w",
+      "source": "Board and last-move evidence: Rxc8."
+    },
+    {
+      "file": "v3-20.png",
+      "videoTime": 332.059763,
+      "status": "position",
+      "fen": "r1q3k1/5pp1/p3p2p/3pP3/6P1/bP1Q1N1P/P4P2/5RK1 b",
+      "source": "Board and last-move evidence: g4."
+    },
+    {
+      "file": "v3-21.png",
+      "videoTime": 342.174092,
+      "status": "position",
+      "fen": "r1q3k1/5pp1/p3p2p/3pP3/6P1/bP1Q1N1P/P4P2/5RK1 b",
+      "source": "Board and last-move evidence: g4."
+    },
+    {
+      "file": "v3-22.png",
+      "videoTime": 352.292634,
+      "status": "position",
+      "fen": "r1q3k1/5pp1/p3p2p/3pP3/5bP1/1P3N1P/P4P2/3Q1RK1 w",
+      "source": "Board and last-move evidence: Bf4."
+    },
+    {
+      "file": "v3-23.png",
+      "videoTime": 359.91959,
+      "status": "position",
+      "fen": "r1q3k1/5p2/p3p2p/3pP1p1/3Q1bP1/1P3N1P/P4P2/5RK1 w",
+      "source": "Board and last-move evidence: g5."
+    }
+  ],
+  "moveEvidence": {
+    "source": "Piece placement and last-move highlights transcribed from successive recording crops and cross-checked against screenshot checkpoints. Dragging, temporary annotations and rewinds were excluded.",
+    "openingPliesBeforeRecording": 0,
+    "moves": [
+      {
+        "uci": "b8c6",
+        "san": "Nc6",
+        "before": "rnbqkb1r/pp1ppppp/8/2pnP3/8/2P2N2/PP1P1PPP/RNBQKB1R b",
+        "after": "r1bqkb1r/pp1ppppp/2n5/2pnP3/8/2P2N2/PP1P1PPP/RNBQKB1R w"
+      },
+      {
+        "uci": "d2d4",
+        "san": "d4",
+        "before": "r1bqkb1r/pp1ppppp/2n5/2pnP3/8/2P2N2/PP1P1PPP/RNBQKB1R w",
+        "after": "r1bqkb1r/pp1ppppp/2n5/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R b"
+      },
+      {
+        "uci": "d7d6",
+        "san": "d6",
+        "before": "r1bqkb1r/pp1ppppp/2n5/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R b",
+        "after": "r1bqkb1r/pp2pppp/2np4/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R w"
+      },
+      {
+        "uci": "f1c4",
+        "san": "Bc4",
+        "before": "r1bqkb1r/pp2pppp/2np4/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R w",
+        "after": "r1bqkb1r/pp2pppp/2np4/2pnP3/2BP4/2P2N2/PP3PPP/RNBQK2R b"
+      },
+      {
+        "uci": "d5b6",
+        "san": "Nb6",
+        "before": "r1bqkb1r/pp2pppp/2np4/2pnP3/2BP4/2P2N2/PP3PPP/RNBQK2R b",
+        "after": "r1bqkb1r/pp2pppp/1nnp4/2p1P3/2BP4/2P2N2/PP3PPP/RNBQK2R w"
+      },
+      {
+        "uci": "c4b5",
+        "san": "Bb5",
+        "before": "r1bqkb1r/pp2pppp/1nnp4/2p1P3/2BP4/2P2N2/PP3PPP/RNBQK2R w",
+        "after": "r1bqkb1r/pp2pppp/1nnp4/1Bp1P3/3P4/2P2N2/PP3PPP/RNBQK2R b"
+      },
+      {
+        "uci": "c5d4",
+        "san": "cxd4",
+        "before": "r1bqkb1r/pp2pppp/1nnp4/1Bp1P3/3P4/2P2N2/PP3PPP/RNBQK2R b",
+        "after": "r1bqkb1r/pp2pppp/1nnp4/1B2P3/3p4/2P2N2/PP3PPP/RNBQK2R w"
+      },
+      {
+        "uci": "c3d4",
+        "san": "cxd4",
+        "before": "r1bqkb1r/pp2pppp/1nnp4/1B2P3/3p4/2P2N2/PP3PPP/RNBQK2R w",
+        "after": "r1bqkb1r/pp2pppp/1nnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R b"
+      },
+      {
+        "uci": "a7a6",
+        "san": "a6",
+        "before": "r1bqkb1r/pp2pppp/1nnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R b",
+        "after": "r1bqkb1r/1p2pppp/pnnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R w"
+      },
+      {
+        "uci": "b5c6",
+        "san": "Bxc6+",
+        "before": "r1bqkb1r/1p2pppp/pnnp4/1B2P3/3P4/5N2/PP3PPP/RNBQK2R w",
+        "after": "r1bqkb1r/1p2pppp/pnBp4/4P3/3P4/5N2/PP3PPP/RNBQK2R b"
+      },
+      {
+        "uci": "b7c6",
+        "san": "bxc6",
+        "before": "r1bqkb1r/1p2pppp/pnBp4/4P3/3P4/5N2/PP3PPP/RNBQK2R b",
+        "after": "r1bqkb1r/4pppp/pnpp4/4P3/3P4/5N2/PP3PPP/RNBQK2R w"
+      },
+      {
+        "uci": "e1g1",
+        "san": "O-O",
+        "before": "r1bqkb1r/4pppp/pnpp4/4P3/3P4/5N2/PP3PPP/RNBQK2R w",
+        "after": "r1bqkb1r/4pppp/pnpp4/4P3/3P4/5N2/PP3PPP/RNBQ1RK1 b"
+      },
+      {
+        "uci": "c8g4",
+        "san": "Bg4",
+        "before": "r1bqkb1r/4pppp/pnpp4/4P3/3P4/5N2/PP3PPP/RNBQ1RK1 b",
+        "after": "r2qkb1r/4pppp/pnpp4/4P3/3P2b1/5N2/PP3PPP/RNBQ1RK1 w"
+      },
+      {
+        "uci": "h2h3",
+        "san": "h3",
+        "before": "r2qkb1r/4pppp/pnpp4/4P3/3P2b1/5N2/PP3PPP/RNBQ1RK1 w",
+        "after": "r2qkb1r/4pppp/pnpp4/4P3/3P2b1/5N1P/PP3PP1/RNBQ1RK1 b"
+      },
+      {
+        "uci": "g4h5",
+        "san": "Bh5",
+        "before": "r2qkb1r/4pppp/pnpp4/4P3/3P2b1/5N1P/PP3PP1/RNBQ1RK1 b",
+        "after": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/5N1P/PP3PP1/RNBQ1RK1 w"
+      },
+      {
+        "uci": "b1c3",
+        "san": "Nc3",
+        "before": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/5N1P/PP3PP1/RNBQ1RK1 w",
+        "after": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 b"
+      },
+      {
+        "uci": "e7e6",
+        "san": "e6",
+        "before": "r2qkb1r/4pppp/pnpp4/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 b",
+        "after": "r2qkb1r/5ppp/pnppp3/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 w"
+      },
+      {
+        "uci": "c3e4",
+        "san": "Ne4",
+        "before": "r2qkb1r/5ppp/pnppp3/4P2b/3P4/2N2N1P/PP3PP1/R1BQ1RK1 w",
+        "after": "r2qkb1r/5ppp/pnppp3/4P2b/3PN3/5N1P/PP3PP1/R1BQ1RK1 b"
+      },
+      {
+        "uci": "d6d5",
+        "san": "d5",
+        "before": "r2qkb1r/5ppp/pnppp3/4P2b/3PN3/5N1P/PP3PP1/R1BQ1RK1 b",
+        "after": "r2qkb1r/5ppp/pnp1p3/3pP2b/3PN3/5N1P/PP3PP1/R1BQ1RK1 w"
+      },
+      {
+        "uci": "e4g3",
+        "san": "Ng3",
+        "before": "r2qkb1r/5ppp/pnp1p3/3pP2b/3PN3/5N1P/PP3PP1/R1BQ1RK1 w",
+        "after": "r2qkb1r/5ppp/pnp1p3/3pP2b/3P4/5NNP/PP3PP1/R1BQ1RK1 b"
+      },
+      {
+        "uci": "h5g6",
+        "san": "Bg6",
+        "before": "r2qkb1r/5ppp/pnp1p3/3pP2b/3P4/5NNP/PP3PP1/R1BQ1RK1 b",
+        "after": "r2qkb1r/5ppp/pnp1p1b1/3pP3/3P4/5NNP/PP3PP1/R1BQ1RK1 w"
+      },
+      {
+        "uci": "c1g5",
+        "san": "Bg5",
+        "before": "r2qkb1r/5ppp/pnp1p1b1/3pP3/3P4/5NNP/PP3PP1/R1BQ1RK1 w",
+        "after": "r2qkb1r/5ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/R2Q1RK1 b"
+      },
+      {
+        "uci": "d8d7",
+        "san": "Qd7",
+        "before": "r2qkb1r/5ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/R2Q1RK1 b",
+        "after": "r3kb1r/3q1ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/R2Q1RK1 w"
+      },
+      {
+        "uci": "a1c1",
+        "san": "Rc1",
+        "before": "r3kb1r/3q1ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/R2Q1RK1 w",
+        "after": "r3kb1r/3q1ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/2RQ1RK1 b"
+      },
+      {
+        "uci": "h7h6",
+        "san": "h6",
+        "before": "r3kb1r/3q1ppp/pnp1p1b1/3pP1B1/3P4/5NNP/PP3PP1/2RQ1RK1 b",
+        "after": "r3kb1r/3q1pp1/pnp1p1bp/3pP1B1/3P4/5NNP/PP3PP1/2RQ1RK1 w"
+      },
+      {
+        "uci": "g5e3",
+        "san": "Be3",
+        "before": "r3kb1r/3q1pp1/pnp1p1bp/3pP1B1/3P4/5NNP/PP3PP1/2RQ1RK1 w",
+        "after": "r3kb1r/3q1pp1/pnp1p1bp/3pP3/3P4/4BNNP/PP3PP1/2RQ1RK1 b"
+      },
+      {
+        "uci": "b6c4",
+        "san": "Nc4",
+        "before": "r3kb1r/3q1pp1/pnp1p1bp/3pP3/3P4/4BNNP/PP3PP1/2RQ1RK1 b",
+        "after": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP3PP1/2RQ1RK1 w"
+      },
+      {
+        "uci": "d1e2",
+        "san": "Qe2",
+        "before": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP3PP1/2RQ1RK1 w",
+        "after": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP2QPP1/2R2RK1 b"
+      },
+      {
+        "uci": "f8e7",
+        "san": "Be7",
+        "before": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP2QPP1/2R2RK1 b",
+        "after": "r3k2r/3qbpp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP2QPP1/2R2RK1 w"
+      },
+      {
+        "uci": "b2b3",
+        "san": "b3",
+        "before": "r3k2r/3qbpp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP2QPP1/2R2RK1 w",
+        "after": "r3k2r/3qbpp1/p1p1p1bp/3pP3/2nP4/1P2BNNP/P3QPP1/2R2RK1 b"
+      },
+      {
+        "uci": "c4e3",
+        "san": "Nxe3",
+        "before": "r3k2r/3qbpp1/p1p1p1bp/3pP3/2nP4/1P2BNNP/P3QPP1/2R2RK1 b",
+        "after": "r3k2r/3qbpp1/p1p1p1bp/3pP3/3P4/1P2nNNP/P3QPP1/2R2RK1 w"
+      },
+      {
+        "uci": "e2e3",
+        "san": "Qxe3",
+        "before": "r3k2r/3qbpp1/p1p1p1bp/3pP3/3P4/1P2nNNP/P3QPP1/2R2RK1 w",
+        "after": "r3k2r/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QNNP/P4PP1/2R2RK1 b"
+      },
+      {
+        "uci": "e8g8",
+        "san": "O-O",
+        "before": "r3k2r/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QNNP/P4PP1/2R2RK1 b",
+        "after": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QNNP/P4PP1/2R2RK1 w"
+      },
+      {
+        "uci": "g3e2",
+        "san": "Ne2",
+        "before": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QNNP/P4PP1/2R2RK1 w",
+        "after": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QN1P/P3NPP1/2R2RK1 b"
+      },
+      {
+        "uci": "f8c8",
+        "san": "Rfc8",
+        "before": "r4rk1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QN1P/P3NPP1/2R2RK1 b",
+        "after": "r1r3k1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QN1P/P3NPP1/2R2RK1 w"
+      },
+      {
+        "uci": "e2f4",
+        "san": "Nf4",
+        "before": "r1r3k1/3qbpp1/p1p1p1bp/3pP3/3P4/1P2QN1P/P3NPP1/2R2RK1 w",
+        "after": "r1r3k1/3qbpp1/p1p1p1bp/3pP3/3P1N2/1P2QN1P/P4PP1/2R2RK1 b"
+      },
+      {
+        "uci": "g6h7",
+        "san": "Bh7",
+        "before": "r1r3k1/3qbpp1/p1p1p1bp/3pP3/3P1N2/1P2QN1P/P4PP1/2R2RK1 b",
+        "after": "r1r3k1/3qbppb/p1p1p2p/3pP3/3P1N2/1P2QN1P/P4PP1/2R2RK1 w"
+      },
+      {
+        "uci": "f4d3",
+        "san": "Nd3",
+        "before": "r1r3k1/3qbppb/p1p1p2p/3pP3/3P1N2/1P2QN1P/P4PP1/2R2RK1 w",
+        "after": "r1r3k1/3qbppb/p1p1p2p/3pP3/3P4/1P1NQN1P/P4PP1/2R2RK1 b"
+      },
+      {
+        "uci": "h7d3",
+        "san": "Bxd3",
+        "before": "r1r3k1/3qbppb/p1p1p2p/3pP3/3P4/1P1NQN1P/P4PP1/2R2RK1 b",
+        "after": "r1r3k1/3qbpp1/p1p1p2p/3pP3/3P4/1P1bQN1P/P4PP1/2R2RK1 w"
+      },
+      {
+        "uci": "e3d3",
+        "san": "Qxd3",
+        "before": "r1r3k1/3qbpp1/p1p1p2p/3pP3/3P4/1P1bQN1P/P4PP1/2R2RK1 w",
+        "after": "r1r3k1/3qbpp1/p1p1p2p/3pP3/3P4/1P1Q1N1P/P4PP1/2R2RK1 b"
+      },
+      {
+        "uci": "c6c5",
+        "san": "c5",
+        "before": "r1r3k1/3qbpp1/p1p1p2p/3pP3/3P4/1P1Q1N1P/P4PP1/2R2RK1 b",
+        "after": "r1r3k1/3qbpp1/p3p2p/2ppP3/3P4/1P1Q1N1P/P4PP1/2R2RK1 w"
+      },
+      {
+        "uci": "d4c5",
+        "san": "dxc5",
+        "before": "r1r3k1/3qbpp1/p3p2p/2ppP3/3P4/1P1Q1N1P/P4PP1/2R2RK1 w",
+        "after": "r1r3k1/3qbpp1/p3p2p/2PpP3/8/1P1Q1N1P/P4PP1/2R2RK1 b"
+      },
+      {
+        "uci": "e7c5",
+        "san": "Bxc5",
+        "before": "r1r3k1/3qbpp1/p3p2p/2PpP3/8/1P1Q1N1P/P4PP1/2R2RK1 b",
+        "after": "r1r3k1/3q1pp1/p3p2p/2bpP3/8/1P1Q1N1P/P4PP1/2R2RK1 w"
+      },
+      {
+        "uci": "c1c2",
+        "san": "Rc2",
+        "before": "r1r3k1/3q1pp1/p3p2p/2bpP3/8/1P1Q1N1P/P4PP1/2R2RK1 w",
+        "after": "r1r3k1/3q1pp1/p3p2p/2bpP3/8/1P1Q1N1P/P1R2PP1/5RK1 b"
+      },
+      {
+        "uci": "c5a3",
+        "san": "Ba3",
+        "before": "r1r3k1/3q1pp1/p3p2p/2bpP3/8/1P1Q1N1P/P1R2PP1/5RK1 b",
+        "after": "r1r3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P1R2PP1/5RK1 w"
+      },
+      {
+        "uci": "c2c8",
+        "san": "Rxc8+",
+        "before": "r1r3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P1R2PP1/5RK1 w",
+        "after": "r1R3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 b"
+      },
+      {
+        "uci": "d7c8",
+        "san": "Qxc8",
+        "before": "r1R3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 b",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 w"
+      },
+      {
+        "uci": "g2g4",
+        "san": "g4",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 w",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/6P1/bP1Q1N1P/P4P2/5RK1 b"
+      },
+      {
+        "uci": "a3c1",
+        "san": "Bc1",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/6P1/bP1Q1N1P/P4P2/5RK1 b",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/6P1/1P1Q1N1P/P4P2/2b2RK1 w"
+      },
+      {
+        "uci": "d3d1",
+        "san": "Qd1",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/6P1/1P1Q1N1P/P4P2/2b2RK1 w",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/6P1/1P3N1P/P4P2/2bQ1RK1 b"
+      },
+      {
+        "uci": "c1f4",
+        "san": "Bf4",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/6P1/1P3N1P/P4P2/2bQ1RK1 b",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/5bP1/1P3N1P/P4P2/3Q1RK1 w"
+      },
+      {
+        "uci": "d1d4",
+        "san": "Qd4",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/5bP1/1P3N1P/P4P2/3Q1RK1 w",
+        "after": "r1q3k1/5pp1/p3p2p/3pP3/3Q1bP1/1P3N1P/P4P2/5RK1 b"
+      },
+      {
+        "uci": "g7g5",
+        "san": "g5",
+        "before": "r1q3k1/5pp1/p3p2p/3pP3/3Q1bP1/1P3N1P/P4P2/5RK1 b",
+        "after": "r1q3k1/5p2/p3p2p/3pP1p1/3Q1bP1/1P3N1P/P4P2/5RK1 w"
+      }
+    ],
+    "lines": [
+      {
+        "parentPly": 27,
+        "moves": [
+          {
+            "uci": "f3h4",
+            "san": "Nh4",
+            "before": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP4/4BNNP/PP3PP1/2RQ1RK1 w",
+            "after": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP3N/4B1NP/PP3PP1/2RQ1RK1 b"
+          },
+          {
+            "uci": "g6h7",
+            "san": "Bh7",
+            "before": "r3kb1r/3q1pp1/p1p1p1bp/3pP3/2nP3N/4B1NP/PP3PP1/2RQ1RK1 b",
+            "after": "r3kb1r/3q1ppb/p1p1p2p/3pP3/2nP3N/4B1NP/PP3PP1/2RQ1RK1 w"
+          },
+          {
+            "uci": "g3h5",
+            "san": "Nh5",
+            "before": "r3kb1r/3q1ppb/p1p1p2p/3pP3/2nP3N/4B1NP/PP3PP1/2RQ1RK1 w",
+            "after": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/2nP3N/4B2P/PP3PP1/2RQ1RK1 b"
+          },
+          {
+            "uci": "c4b2",
+            "san": "Nxb2",
+            "before": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/2nP3N/4B2P/PP3PP1/2RQ1RK1 b",
+            "after": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/3P3N/4B2P/Pn3PP1/2RQ1RK1 w"
+          },
+          {
+            "uci": "d1g4",
+            "san": "Qg4",
+            "before": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/3P3N/4B2P/Pn3PP1/2RQ1RK1 w",
+            "after": "r3kb1r/3q1ppb/p1p1p2p/3pP2N/3P2QN/4B2P/Pn3PP1/2R2RK1 b"
+          }
+        ]
+      },
+      {
+        "parentPly": 46,
+        "moves": [
+          {
+            "uci": "a8c8",
+            "san": "Rxc8",
+            "before": "r1R3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 b",
+            "after": "2r3k1/3q1pp1/p3p2p/3pP3/8/bP1Q1N1P/P4PP1/5RK1 w"
+          }
+        ]
+      }
+    ]
+  }
+}

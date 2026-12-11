@@ -44,3 +44,19 @@ it('ignores a tint that changes the contrast of an unchanged piece', () => {
   }
   expect(gate.sample(tinted, rect, 1)).toMatchObject({ classify: false, moving: false, squares: [] });
 });
+
+it('offers a moving two-square transition for legal-move validation before the still sample', () => {
+  const gate = new ChangeGate();
+  const rect = { x: 0, y: 0, width: 256, height: 256 };
+  const initial = image(0, true);
+  gate.sample(initial, rect, 0);
+  gate.sample(initial, rect, 0.125);
+  gate.accept();
+  const moved = image();
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) moved.data[y * 256 + 32 + x] = initial.data[y * 256 + x];
+  }
+  expect(gate.sample(moved, rect, 1)).toMatchObject({
+    classify: false, tryMove: true, moving: true, firstSeen: 1, squares: [0, 1],
+  });
+});

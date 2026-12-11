@@ -1,5 +1,6 @@
 import { PIECE_CLASSES, type PieceCode } from '../shared/contracts';
 import type { GrayImage } from './board-finder';
+import type { MoveHighlight } from './game-tracker';
 
 export function readPieces(probabilities: Float32Array): Array<PieceCode | null> {
   const size = PIECE_CLASSES.length;
@@ -152,43 +153,85 @@ export function inferOrientation(probabilities: Float32Array, board?: GrayImage,
   return (whitePawns ?? whiteKing ?? 4) < (blackPawns ?? blackKing ?? 3);
 }
 
-/** Infer the turn only when there are two same-tint outlier squares and
- * the destination is occupied. Text, the cursor and multi-square arrows
- * should not produce a turn hint. */
-function highlightedMove(board: ImageData, pieces: Array<PieceCode | null>): { from: number; to: number; piece: PieceCode } | undefined {
+function plausibleGeometry(from: number, to: number, piece: PieceCode): boolean {
+  const x = Math.abs((from & 7) - (to & 7));
+  const y = Math.abs((from >> 3) - (to >> 3));
+  switch (piece.toLowerCase()) {
+    case 'p': return (x <= 1 && y === 1) || (x === 0 && y === 2);
+    case 'n': return x * y === 2 || (x <= 1 && y === 1 && ((to >> 3) % 7 === 0));
+    case 'b': return x === y || (x === 0 && y === 1 && ((to >> 3) % 7 === 0));
+    case 'r': return x === 0 || y === 0 || (x === 1 && y === 1 && ((to >> 3) % 7 === 0));
+    case 'q': return x === 0 || y === 0 || x === y;
+    case 'k': return (x <= 1 && y <= 1) || (x === 2 && y === 0);
+    default: return false;
+  }
+}
+
+/** Compare corner colours with unmarked squares of the same parity. The
+ * chroma shift distinguishes paired highlights from changes in wood grain,
+ * shadows, white captions and red annotations. */
+function highlightedMoves(board: ImageData, pieces: Array<PieceCode | null>): MoveHighlight[] {
+  const median = (values: number[]) => {
+    values.sort((a, b) => a - b);
+    return (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
+  };
   const colors: number[][] = [];
   for (let i = 0; i < 64; i++) {
     const row = i >> 3;
     const col = i & 7;
-    const color: number[] = [];
-    for (let channel = 0; channel < 3; channel++) {
-      const samples: number[] = [];
-      for (const fy of [0.16, 0.84]) {
-        for (const fx of [0.16, 0.84]) {
-          const x = Math.floor((col + fx) * board.width / 8);
-          const y = Math.floor((row + fy) * board.height / 8);
-          samples.push(board.data[(y * board.width + x) * 4 + channel]);
-        }
+    const redBlue: number[] = [];
+    const greenBlue: number[] = [];
+    for (const fy of [0.13, 0.20, 0.80, 0.87]) {
+      for (const fx of [0.13, 0.20, 0.80, 0.87]) {
+        const x = Math.floor((col + fx) * board.width / 8);
+        const y = Math.floor((row + fy) * board.height / 8);
+        const pixel = (y * board.width + x) * 4;
+        redBlue.push(board.data[pixel] - board.data[pixel + 2]);
+        greenBlue.push(board.data[pixel + 1] - board.data[pixel + 2]);
       }
-      samples.sort((a, b) => a - b);
-      color[channel] = (samples[1] + samples[2]) / 2;
     }
-    colors.push(color);
+    colors.push([median(redBlue), median(greenBlue)]);
   }
   const parity = (index: number) => ((index >> 3) + index) & 1;
-  const bases = [0, 1].map((p) => [0, 1, 2].map((c) => colors.filter((_, i) => parity(i) === p)
-    .map((color) => color[c]).sort((a, b) => a - b)[16]));
-  const shifts = colors.map((color, i) => color.map((value, c) => value - bases[parity(i)][c]));
-  const highlights = shifts.flatMap((shift, i) => Math.hypot(...shift) >= 26 ? [i] : []);
-  if (highlights.length !== 2) return;
-  const [a, b] = highlights;
-  const dot = shifts[a].reduce((sum, value, c) => sum + value * shifts[b][c], 0);
-  if (dot / (Math.hypot(...shifts[a]) * Math.hypot(...shifts[b])) < 0.45) return;
-  if (!!pieces[a] === !!pieces[b]) return;
-  return pieces[a] ? { from: b, to: a, piece: pieces[a] } : { from: a, to: b, piece: pieces[b]! };
+  const bases = [0, 1].map(p => [0, 1].map(c => median(colors.filter((_, i) => parity(i) === p).map(color => color[c]))));
+  const highlights = colors.flatMap(([red, green], index) => {
+    const x = red - bases[parity(index)][0];
+    const y = green - bases[parity(index)][1];
+    return y >= 13 && (x >= 13 || y >= 22) ? [{ index, x, y, magnitude: Math.hypot(x, y) }] : [];
+  });
+  if (highlights.length > 6) return [];
+  const pairs: (MoveHighlight & { score: number })[] = [];
+  for (const from of highlights) {
+    if (pieces[from.index]) continue;
+    for (const to of highlights) {
+      const piece = pieces[to.index];
+      if (!piece || !plausibleGeometry(from.index, to.index, piece)) continue;
+      const similarity = (from.x * to.x + from.y * to.y) / (from.magnitude * to.magnitude);
+      if (similarity < 0.85) continue;
+      pairs.push({ from: from.index, to: to.index, piece, score: similarity * Math.min(from.magnitude, to.magnitude) });
+    }
+  }
+  pairs.sort((a, b) => b.score - a.score);
+  const best = pairs[0];
+  return best ? pairs.filter(pair => pair.score > best.score / 1.18) : [];
+}
+
+function highlightedMove(board: ImageData, pieces: Array<PieceCode | null>): MoveHighlight | undefined {
+  const candidates = highlightedMoves(board, pieces);
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+export function inferMoveHighlights(board: ImageData, probabilities: Float32Array): MoveHighlight[] {
+  return highlightedMoves(board, readPieces(probabilities));
+}
+
+export function turnAfterHighlights(moves: readonly MoveHighlight[]): 'w' | 'b' | undefined {
+  const [first] = moves;
+  if (!first) return;
+  const white = (piece: PieceCode) => piece === piece.toUpperCase();
+  if (moves.every(move => white(move.piece) === white(first.piece))) return white(first.piece) ? 'b' : 'w';
 }
 
 export function inferTurn(board: ImageData, probabilities: Float32Array): 'w' | 'b' | undefined {
-  const move = highlightedMove(board, readPieces(probabilities));
-  if (move) return move.piece === move.piece.toUpperCase() ? 'b' : 'w';
+  return turnAfterHighlights(inferMoveHighlights(board, probabilities));
 }

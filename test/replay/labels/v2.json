@@ -1,0 +1,531 @@
+{
+  "video": "v2",
+  "trueGames": 1,
+  "source": "The highlighted ply in the visible Lichess move list was transcribed and replayed from the initial position. Piece placement was cross-checked against the video board.",
+  "notes": "The recording begins after 12.Rxh5. The first board crop displays a premove of Bxb7 over the black bishop while the white rook still stands on h5 and the black rook on h8. All 24 checkpoints show the same Dmitry Andreikin–Eric Rosen game. Earlier opening moves in the transcription provide context and are outside the recorded interval.",
+  "checkpoints": [
+    {
+      "file": "v2-00.png",
+      "videoTime": 909.241917,
+      "status": "animation",
+      "fen": "rnq1k1n1/1Bp1ppb1/p2p4/1p2P2r/3P4/2N1B3/PPP2P2/R2QK1N1 b",
+      "source": "White’s queen from d1 is held over Black’s rook on h5. Lichess’s last committed ply is 13.Bxb7."
+    },
+    {
+      "file": "v2-01.png",
+      "videoTime": 919.377435,
+      "status": "position",
+      "fen": "rn2k1n1/1qp1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2P2/R3K1N1 b",
+      "source": "Lichess move list and board: 14. Qxh5."
+    },
+    {
+      "file": "v2-02.png",
+      "videoTime": 929.494814,
+      "status": "position",
+      "fen": "rn2k1n1/1qp1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2P2/R3K1N1 b",
+      "source": "Lichess move list and board: 14. Qxh5."
+    },
+    {
+      "file": "v2-03.png",
+      "videoTime": 939.607156,
+      "status": "position",
+      "fen": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/R3K1N1 w",
+      "source": "Lichess move list and board: 14...Qg2."
+    },
+    {
+      "file": "v2-04.png",
+      "videoTime": 949.733683,
+      "status": "position",
+      "fen": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+      "source": "Lichess move list and board: 15. O-O-O."
+    },
+    {
+      "file": "v2-05.png",
+      "videoTime": 959.839746,
+      "status": "animation",
+      "fen": "r3k1n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+      "source": "White’s queen from h5 is held over h1. Lichess’s last committed ply is 16.e6."
+    },
+    {
+      "file": "v2-06.png",
+      "videoTime": 969.945054,
+      "status": "position",
+      "fen": "r3k1n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+      "source": "Lichess move list and board: 16. e6."
+    },
+    {
+      "file": "v2-07.png",
+      "videoTime": 980.067769,
+      "status": "position",
+      "fen": "2kr2n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w",
+      "source": "Lichess move list and board: 16...O-O-O."
+    },
+    {
+      "file": "v2-08.png",
+      "videoTime": 990.192857,
+      "status": "animation",
+      "fen": "2kr4/2p1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+      "source": "White’s knight from g1 is held over e2. Lichess’s last committed ply is 18.Qf5+."
+    },
+    {
+      "file": "v2-09.png",
+      "videoTime": 1000.306699,
+      "status": "position",
+      "fen": "3r4/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 b",
+      "source": "Lichess move list and board: 19. Nge2."
+    },
+    {
+      "file": "v2-10.png",
+      "videoTime": 1010.435301,
+      "status": "position",
+      "fen": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 w",
+      "source": "Lichess move list and board: 19...Rh8."
+    },
+    {
+      "file": "v2-11.png",
+      "videoTime": 1020.547037,
+      "status": "position",
+      "fen": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P1N2/2N1Bq2/PPP2P2/2KR4 w",
+      "source": "Lichess move list and board: 20...Qf3."
+    },
+    {
+      "file": "v2-12.png",
+      "videoTime": 1030.69965,
+      "status": "position",
+      "fen": "7r/1kp1pPb1/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 b",
+      "source": "Lichess move list and board: 21. Qg6."
+    },
+    {
+      "file": "v2-13.png",
+      "videoTime": 1040.829043,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 w",
+      "source": "Lichess move list and board: 21...Bf8."
+    },
+    {
+      "file": "v2-14.png",
+      "videoTime": 1050.961927,
+      "status": "animation",
+      "fen": "5b1r/1kp1pP2/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 w",
+      "source": "White’s knight from f4 is held over e6. Lichess’s last committed ply is 21...Bf8."
+    },
+    {
+      "file": "v2-15.png",
+      "videoTime": 1061.086404,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p1npNnQ1/1p6/3P4/2N1Bq2/PPP2P2/2KR4 b",
+      "source": "Lichess move list and board: 22. Ne6."
+    },
+    {
+      "file": "v2-16.png",
+      "videoTime": 1071.207494,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p1npNnQ1/8/1p1P4/4Bq2/PPP2P2/1NKR4 b",
+      "source": "Lichess move list and board: 23. Nb1."
+    },
+    {
+      "file": "v2-17.png",
+      "videoTime": 1081.344102,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p1npNnQ1/3q4/1p1P4/4B3/PPP2P2/1NKR4 w",
+      "source": "Lichess move list and board: 23...Qd5."
+    },
+    {
+      "file": "v2-18.png",
+      "videoTime": 1091.466973,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p1np1nQ1/8/1p1P1N2/4B3/qPP2P2/1NKR4 w",
+      "source": "Lichess move list and board: 24...Qxa2."
+    },
+    {
+      "file": "v2-19.png",
+      "videoTime": 1101.595556,
+      "status": "animation",
+      "fen": "5b1r/1kp1pP2/p2p1nQ1/3Pn3/1p3N2/4B3/qPP2P2/1NKR4 w",
+      "source": "White’s queen from g6 is held over f5. Lichess’s last committed ply is 25...Ne5."
+    },
+    {
+      "file": "v2-20.png",
+      "videoTime": 1111.72009,
+      "status": "position",
+      "fen": "5b1r/1kp1pP2/p2p1n2/3P1Q2/1pn2N2/4B3/qPP2P2/1NKR4 w",
+      "source": "Lichess move list and board: 26...Nc4."
+    },
+    {
+      "file": "v2-21.png",
+      "videoTime": 1121.843252,
+      "status": "position",
+      "fen": "5b2/1kp1pP2/p2p1n2/3P1Q2/1pnB1N1r/8/qPP2P2/1NKR4 w",
+      "source": "Lichess move list and board: 27...Rh4."
+    },
+    {
+      "file": "v2-22.png",
+      "videoTime": 1131.979008,
+      "status": "position",
+      "fen": "5b2/1kp1pP2/p2p1n2/3P2Q1/1pnB1N1r/8/qPP2P2/1NKR4 b",
+      "source": "Lichess move list and board: 28. Qg5."
+    },
+    {
+      "file": "v2-23.png",
+      "videoTime": 1142.097137,
+      "status": "position",
+      "fen": "8/1kp1pP2/p2p1n1b/3P1Q2/1pnB1Nr1/8/qPP2P2/1NKR4 w",
+      "source": "Lichess move list and board: 29...Bh6."
+    }
+  ],
+  "moveEvidence": {
+    "source": "Lichess move list through 29...Bh6, reconstructed from initial chess position.",
+    "openingPliesBeforeRecording": 23,
+    "moves": [
+      {
+        "uci": "d2d4",
+        "san": "d4",
+        "before": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w",
+        "after": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b"
+      },
+      {
+        "uci": "g7g6",
+        "san": "g6",
+        "before": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b",
+        "after": "rnbqkbnr/pppppp1p/6p1/8/3P4/8/PPP1PPPP/RNBQKBNR w"
+      },
+      {
+        "uci": "e2e4",
+        "san": "e4",
+        "before": "rnbqkbnr/pppppp1p/6p1/8/3P4/8/PPP1PPPP/RNBQKBNR w",
+        "after": "rnbqkbnr/pppppp1p/6p1/8/3PP3/8/PPP2PPP/RNBQKBNR b"
+      },
+      {
+        "uci": "f8g7",
+        "san": "Bg7",
+        "before": "rnbqkbnr/pppppp1p/6p1/8/3PP3/8/PPP2PPP/RNBQKBNR b",
+        "after": "rnbqk1nr/ppppppbp/6p1/8/3PP3/8/PPP2PPP/RNBQKBNR w"
+      },
+      {
+        "uci": "b1c3",
+        "san": "Nc3",
+        "before": "rnbqk1nr/ppppppbp/6p1/8/3PP3/8/PPP2PPP/RNBQKBNR w",
+        "after": "rnbqk1nr/ppppppbp/6p1/8/3PP3/2N5/PPP2PPP/R1BQKBNR b"
+      },
+      {
+        "uci": "a7a6",
+        "san": "a6",
+        "before": "rnbqk1nr/ppppppbp/6p1/8/3PP3/2N5/PPP2PPP/R1BQKBNR b",
+        "after": "rnbqk1nr/1pppppbp/p5p1/8/3PP3/2N5/PPP2PPP/R1BQKBNR w"
+      },
+      {
+        "uci": "c1e3",
+        "san": "Be3",
+        "before": "rnbqk1nr/1pppppbp/p5p1/8/3PP3/2N5/PPP2PPP/R1BQKBNR w",
+        "after": "rnbqk1nr/1pppppbp/p5p1/8/3PP3/2N1B3/PPP2PPP/R2QKBNR b"
+      },
+      {
+        "uci": "b7b5",
+        "san": "b5",
+        "before": "rnbqk1nr/1pppppbp/p5p1/8/3PP3/2N1B3/PPP2PPP/R2QKBNR b",
+        "after": "rnbqk1nr/2ppppbp/p5p1/1p6/3PP3/2N1B3/PPP2PPP/R2QKBNR w"
+      },
+      {
+        "uci": "g2g4",
+        "san": "g4",
+        "before": "rnbqk1nr/2ppppbp/p5p1/1p6/3PP3/2N1B3/PPP2PPP/R2QKBNR w",
+        "after": "rnbqk1nr/2ppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2P1P/R2QKBNR b"
+      },
+      {
+        "uci": "c8b7",
+        "san": "Bb7",
+        "before": "rnbqk1nr/2ppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2P1P/R2QKBNR b",
+        "after": "rn1qk1nr/1bppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2P1P/R2QKBNR w"
+      },
+      {
+        "uci": "f1g2",
+        "san": "Bg2",
+        "before": "rn1qk1nr/1bppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2P1P/R2QKBNR w",
+        "after": "rn1qk1nr/1bppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2PBP/R2QK1NR b"
+      },
+      {
+        "uci": "d7d6",
+        "san": "d6",
+        "before": "rn1qk1nr/1bppppbp/p5p1/1p6/3PP1P1/2N1B3/PPP2PBP/R2QK1NR b",
+        "after": "rn1qk1nr/1bp1ppbp/p2p2p1/1p6/3PP1P1/2N1B3/PPP2PBP/R2QK1NR w"
+      },
+      {
+        "uci": "h2h4",
+        "san": "h4",
+        "before": "rn1qk1nr/1bp1ppbp/p2p2p1/1p6/3PP1P1/2N1B3/PPP2PBP/R2QK1NR w",
+        "after": "rn1qk1nr/1bp1ppbp/p2p2p1/1p6/3PP1PP/2N1B3/PPP2PB1/R2QK1NR b"
+      },
+      {
+        "uci": "h7h5",
+        "san": "h5",
+        "before": "rn1qk1nr/1bp1ppbp/p2p2p1/1p6/3PP1PP/2N1B3/PPP2PB1/R2QK1NR b",
+        "after": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5p/3PP1PP/2N1B3/PPP2PB1/R2QK1NR w"
+      },
+      {
+        "uci": "g4h5",
+        "san": "gxh5",
+        "before": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5p/3PP1PP/2N1B3/PPP2PB1/R2QK1NR w",
+        "after": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5P/3PP2P/2N1B3/PPP2PB1/R2QK1NR b"
+      },
+      {
+        "uci": "h8h5",
+        "san": "Rxh5",
+        "before": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5P/3PP2P/2N1B3/PPP2PB1/R2QK1NR b",
+        "after": "rn1qk1n1/1bp1ppb1/p2p2p1/1p5r/3PP2P/2N1B3/PPP2PB1/R2QK1NR w"
+      },
+      {
+        "uci": "g2f3",
+        "san": "Bf3",
+        "before": "rn1qk1n1/1bp1ppb1/p2p2p1/1p5r/3PP2P/2N1B3/PPP2PB1/R2QK1NR w",
+        "after": "rn1qk1n1/1bp1ppb1/p2p2p1/1p5r/3PP2P/2N1BB2/PPP2P2/R2QK1NR b"
+      },
+      {
+        "uci": "h5h8",
+        "san": "Rh8",
+        "before": "rn1qk1n1/1bp1ppb1/p2p2p1/1p5r/3PP2P/2N1BB2/PPP2P2/R2QK1NR b",
+        "after": "rn1qk1nr/1bp1ppb1/p2p2p1/1p6/3PP2P/2N1BB2/PPP2P2/R2QK1NR w"
+      },
+      {
+        "uci": "h4h5",
+        "san": "h5",
+        "before": "rn1qk1nr/1bp1ppb1/p2p2p1/1p6/3PP2P/2N1BB2/PPP2P2/R2QK1NR w",
+        "after": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5P/3PP3/2N1BB2/PPP2P2/R2QK1NR b"
+      },
+      {
+        "uci": "g6h5",
+        "san": "gxh5",
+        "before": "rn1qk1nr/1bp1ppb1/p2p2p1/1p5P/3PP3/2N1BB2/PPP2P2/R2QK1NR b",
+        "after": "rn1qk1nr/1bp1ppb1/p2p4/1p5p/3PP3/2N1BB2/PPP2P2/R2QK1NR w"
+      },
+      {
+        "uci": "e4e5",
+        "san": "e5",
+        "before": "rn1qk1nr/1bp1ppb1/p2p4/1p5p/3PP3/2N1BB2/PPP2P2/R2QK1NR w",
+        "after": "rn1qk1nr/1bp1ppb1/p2p4/1p2P2p/3P4/2N1BB2/PPP2P2/R2QK1NR b"
+      },
+      {
+        "uci": "d8c8",
+        "san": "Qc8",
+        "before": "rn1qk1nr/1bp1ppb1/p2p4/1p2P2p/3P4/2N1BB2/PPP2P2/R2QK1NR b",
+        "after": "rnq1k1nr/1bp1ppb1/p2p4/1p2P2p/3P4/2N1BB2/PPP2P2/R2QK1NR w"
+      },
+      {
+        "uci": "h1h5",
+        "san": "Rxh5",
+        "before": "rnq1k1nr/1bp1ppb1/p2p4/1p2P2p/3P4/2N1BB2/PPP2P2/R2QK1NR w",
+        "after": "rnq1k1nr/1bp1ppb1/p2p4/1p2P2R/3P4/2N1BB2/PPP2P2/R2QK1N1 b"
+      },
+      {
+        "uci": "h8h5",
+        "san": "Rxh5",
+        "before": "rnq1k1nr/1bp1ppb1/p2p4/1p2P2R/3P4/2N1BB2/PPP2P2/R2QK1N1 b",
+        "after": "rnq1k1n1/1bp1ppb1/p2p4/1p2P2r/3P4/2N1BB2/PPP2P2/R2QK1N1 w"
+      },
+      {
+        "uci": "f3b7",
+        "san": "Bxb7",
+        "before": "rnq1k1n1/1bp1ppb1/p2p4/1p2P2r/3P4/2N1BB2/PPP2P2/R2QK1N1 w",
+        "after": "rnq1k1n1/1Bp1ppb1/p2p4/1p2P2r/3P4/2N1B3/PPP2P2/R2QK1N1 b"
+      },
+      {
+        "uci": "c8b7",
+        "san": "Qxb7",
+        "before": "rnq1k1n1/1Bp1ppb1/p2p4/1p2P2r/3P4/2N1B3/PPP2P2/R2QK1N1 b",
+        "after": "rn2k1n1/1qp1ppb1/p2p4/1p2P2r/3P4/2N1B3/PPP2P2/R2QK1N1 w"
+      },
+      {
+        "uci": "d1h5",
+        "san": "Qxh5",
+        "before": "rn2k1n1/1qp1ppb1/p2p4/1p2P2r/3P4/2N1B3/PPP2P2/R2QK1N1 w",
+        "after": "rn2k1n1/1qp1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2P2/R3K1N1 b"
+      },
+      {
+        "uci": "b7g2",
+        "san": "Qg2",
+        "before": "rn2k1n1/1qp1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2P2/R3K1N1 b",
+        "after": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/R3K1N1 w"
+      },
+      {
+        "uci": "e1c1",
+        "san": "O-O-O",
+        "before": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/R3K1N1 w",
+        "after": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b"
+      },
+      {
+        "uci": "b8c6",
+        "san": "Nc6",
+        "before": "rn2k1n1/2p1ppb1/p2p4/1p2P2Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+        "after": "r3k1n1/2p1ppb1/p1np4/1p2P2Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w"
+      },
+      {
+        "uci": "e5e6",
+        "san": "e6",
+        "before": "r3k1n1/2p1ppb1/p1np4/1p2P2Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w",
+        "after": "r3k1n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b"
+      },
+      {
+        "uci": "e8c8",
+        "san": "O-O-O",
+        "before": "r3k1n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+        "after": "2kr2n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w"
+      },
+      {
+        "uci": "e6f7",
+        "san": "exf7",
+        "before": "2kr2n1/2p1ppb1/p1npP3/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w",
+        "after": "2kr2n1/2p1pPb1/p1np4/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b"
+      },
+      {
+        "uci": "g8f6",
+        "san": "Nf6",
+        "before": "2kr2n1/2p1pPb1/p1np4/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+        "after": "2kr4/2p1pPb1/p1np1n2/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w"
+      },
+      {
+        "uci": "h5f5",
+        "san": "Qf5+",
+        "before": "2kr4/2p1pPb1/p1np1n2/1p5Q/3P4/2N1B3/PPP2Pq1/2KR2N1 w",
+        "after": "2kr4/2p1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP2Pq1/2KR2N1 b"
+      },
+      {
+        "uci": "c8b7",
+        "san": "Kb7",
+        "before": "2kr4/2p1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP2Pq1/2KR2N1 b",
+        "after": "3r4/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP2Pq1/2KR2N1 w"
+      },
+      {
+        "uci": "g1e2",
+        "san": "Nge2",
+        "before": "3r4/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP2Pq1/2KR2N1 w",
+        "after": "3r4/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 b"
+      },
+      {
+        "uci": "d8h8",
+        "san": "Rh8",
+        "before": "3r4/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 b",
+        "after": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 w"
+      },
+      {
+        "uci": "e2f4",
+        "san": "Nf4",
+        "before": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P4/2N1B3/PPP1NPq1/2KR4 w",
+        "after": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P1N2/2N1B3/PPP2Pq1/2KR4 b"
+      },
+      {
+        "uci": "g2f3",
+        "san": "Qf3",
+        "before": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P1N2/2N1B3/PPP2Pq1/2KR4 b",
+        "after": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P1N2/2N1Bq2/PPP2P2/2KR4 w"
+      },
+      {
+        "uci": "f5g6",
+        "san": "Qg6",
+        "before": "7r/1kp1pPb1/p1np1n2/1p3Q2/3P1N2/2N1Bq2/PPP2P2/2KR4 w",
+        "after": "7r/1kp1pPb1/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 b"
+      },
+      {
+        "uci": "g7f8",
+        "san": "Bf8",
+        "before": "7r/1kp1pPb1/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 b",
+        "after": "5b1r/1kp1pP2/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 w"
+      },
+      {
+        "uci": "f4e6",
+        "san": "Ne6",
+        "before": "5b1r/1kp1pP2/p1np1nQ1/1p6/3P1N2/2N1Bq2/PPP2P2/2KR4 w",
+        "after": "5b1r/1kp1pP2/p1npNnQ1/1p6/3P4/2N1Bq2/PPP2P2/2KR4 b"
+      },
+      {
+        "uci": "b5b4",
+        "san": "b4",
+        "before": "5b1r/1kp1pP2/p1npNnQ1/1p6/3P4/2N1Bq2/PPP2P2/2KR4 b",
+        "after": "5b1r/1kp1pP2/p1npNnQ1/8/1p1P4/2N1Bq2/PPP2P2/2KR4 w"
+      },
+      {
+        "uci": "c3b1",
+        "san": "Nb1",
+        "before": "5b1r/1kp1pP2/p1npNnQ1/8/1p1P4/2N1Bq2/PPP2P2/2KR4 w",
+        "after": "5b1r/1kp1pP2/p1npNnQ1/8/1p1P4/4Bq2/PPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "f3d5",
+        "san": "Qd5",
+        "before": "5b1r/1kp1pP2/p1npNnQ1/8/1p1P4/4Bq2/PPP2P2/1NKR4 b",
+        "after": "5b1r/1kp1pP2/p1npNnQ1/3q4/1p1P4/4B3/PPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "e6f4",
+        "san": "Nf4",
+        "before": "5b1r/1kp1pP2/p1npNnQ1/3q4/1p1P4/4B3/PPP2P2/1NKR4 w",
+        "after": "5b1r/1kp1pP2/p1np1nQ1/3q4/1p1P1N2/4B3/PPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "d5a2",
+        "san": "Qxa2",
+        "before": "5b1r/1kp1pP2/p1np1nQ1/3q4/1p1P1N2/4B3/PPP2P2/1NKR4 b",
+        "after": "5b1r/1kp1pP2/p1np1nQ1/8/1p1P1N2/4B3/qPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "d4d5",
+        "san": "d5",
+        "before": "5b1r/1kp1pP2/p1np1nQ1/8/1p1P1N2/4B3/qPP2P2/1NKR4 w",
+        "after": "5b1r/1kp1pP2/p1np1nQ1/3P4/1p3N2/4B3/qPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "c6e5",
+        "san": "Ne5",
+        "before": "5b1r/1kp1pP2/p1np1nQ1/3P4/1p3N2/4B3/qPP2P2/1NKR4 b",
+        "after": "5b1r/1kp1pP2/p2p1nQ1/3Pn3/1p3N2/4B3/qPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "g6f5",
+        "san": "Qf5",
+        "before": "5b1r/1kp1pP2/p2p1nQ1/3Pn3/1p3N2/4B3/qPP2P2/1NKR4 w",
+        "after": "5b1r/1kp1pP2/p2p1n2/3PnQ2/1p3N2/4B3/qPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "e5c4",
+        "san": "Nc4",
+        "before": "5b1r/1kp1pP2/p2p1n2/3PnQ2/1p3N2/4B3/qPP2P2/1NKR4 b",
+        "after": "5b1r/1kp1pP2/p2p1n2/3P1Q2/1pn2N2/4B3/qPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "e3d4",
+        "san": "Bd4",
+        "before": "5b1r/1kp1pP2/p2p1n2/3P1Q2/1pn2N2/4B3/qPP2P2/1NKR4 w",
+        "after": "5b1r/1kp1pP2/p2p1n2/3P1Q2/1pnB1N2/8/qPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "h8h4",
+        "san": "Rh4",
+        "before": "5b1r/1kp1pP2/p2p1n2/3P1Q2/1pnB1N2/8/qPP2P2/1NKR4 b",
+        "after": "5b2/1kp1pP2/p2p1n2/3P1Q2/1pnB1N1r/8/qPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "f5g5",
+        "san": "Qg5",
+        "before": "5b2/1kp1pP2/p2p1n2/3P1Q2/1pnB1N1r/8/qPP2P2/1NKR4 w",
+        "after": "5b2/1kp1pP2/p2p1n2/3P2Q1/1pnB1N1r/8/qPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "h4g4",
+        "san": "Rg4",
+        "before": "5b2/1kp1pP2/p2p1n2/3P2Q1/1pnB1N1r/8/qPP2P2/1NKR4 b",
+        "after": "5b2/1kp1pP2/p2p1n2/3P2Q1/1pnB1Nr1/8/qPP2P2/1NKR4 w"
+      },
+      {
+        "uci": "g5f5",
+        "san": "Qf5",
+        "before": "5b2/1kp1pP2/p2p1n2/3P2Q1/1pnB1Nr1/8/qPP2P2/1NKR4 w",
+        "after": "5b2/1kp1pP2/p2p1n2/3P1Q2/1pnB1Nr1/8/qPP2P2/1NKR4 b"
+      },
+      {
+        "uci": "f8h6",
+        "san": "Bh6",
+        "before": "5b2/1kp1pP2/p2p1n2/3P1Q2/1pnB1Nr1/8/qPP2P2/1NKR4 b",
+        "after": "8/1kp1pP2/p2p1n1b/3P1Q2/1pnB1Nr1/8/qPP2P2/1NKR4 w"
+      }
+    ],
+    "lines": []
+  }
+}

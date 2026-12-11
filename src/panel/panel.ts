@@ -164,7 +164,7 @@ function resetAnalysis(): void {
 function render(receivedAt?: number): void {
   const { snapshot, node, exploring } = session;
   const identity = snapshot ? JSON.stringify([snapshot.tabId, snapshot.videoId]) : null;
-  const displayedGame = session.game?.id;
+  const displayedGame = session.mainGame?.id;
   const contextChanged = videoIdentity !== identity || gameId !== displayedGame;
   if (contextChanged) {
     flipOverride = null;
