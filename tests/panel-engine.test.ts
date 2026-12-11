@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { parseInfo, UciSearch } from '../src/engine/uci';
+import { PanelSession, videoRows } from '../src/panel/session';
+import type { VisionSnapshot } from '../src/shared/contracts';
+
+const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const afterE4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+const afterE5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+function snapshot(ply = 1): VisionSnapshot {
+  return {
+    type: 'cbv:vision-snapshot', tabId: 7, videoId: 'film', state: 'tracking',
+    current: { gameId: 'first', ply }, boardRect: null, videoTime: 50 + ply,
+    perf: { boardMs: 1, classifyMs: 2, latencyMs: 100, pageMsPerSample: 1, samplesPerSecond: 4 },
+    games: [{
+      id: 'first', startFen, startVideoTime: 50, flipped: false,
+      moves: [
+        { san: 'e4', uci: 'e2e4', fenAfter: afterE4, videoTime: 51 },
+        { san: 'e5', uci: 'e7e5', fenAfter: afterE5, videoTime: 52 },
+      ].slice(0, ply),
+    }],
+  };
+}
+
+describe('UCI analysis', () => {
+  it.each([
+    ['score cp -34', { type: 'cp', value: -34, bound: null }],
+    ['score mate 3 lowerbound', { type: 'mate', value: 3, bound: 'lowerbound' }],
+    ['score cp 150 upperbound', { type: 'cp', value: 150, bound: 'upperbound' }],
+  ])('parses %s with rank, depth, nps and PV', (score, expected) => {
+    expect(parseInfo(`info depth 17 multipv 2 ${score} nodes 100 nps 313 pv e2e4 e7e5`))
+      .toEqual({ depth: 17, multipv: 2, score: expected, nps: 313, pv: ['e2e4', 'e7e5'] });
+  });
+
+  it('ignores status and diagnostic lines', () => {
+    expect(parseInfo('info string depth 12 score cp 2 pv e2e4')).toBeNull();
+    expect(parseInfo('info depth 17 currmove e2e4')).toBeNull();
+  });
+
+  it('drops old info while draining and starts only the latest requested position', () => {
+    const commands: string[] = [];
+    const seen: number[] = [];
+    const search = new UciSearch(command => commands.push(command), info => seen.push(info.score.value));
+    search.setPosition(startFen);
+    search.receive('info depth 4 score cp 21 pv e2e4');
+    search.setPosition(afterE4);
+    search.setPosition(afterE5);
+    search.receive('info depth 20 score cp 999 pv e2e4');
+    expect(seen).toEqual([21]);
+    expect(commands.slice(-1)).toEqual(['stop']);
+    search.receive('bestmove e2e4');
+    expect(commands.slice(-2)).toEqual([`position fen ${afterE5}`, 'go infinite']);
+    search.receive('info depth 4 score cp 32 pv g1f3');
+    expect(seen).toEqual([21, 32]);
+  });
+});
+
+describe('Video session', () => {
+  it('keeps branches and navigates to the selected continuation', () => {
+    const session = new PanelSession();
+    session.receive(snapshot());
+    session.play(['c7c5', 'g1f3']);
+    const branchEnd = session.node;
+    session.navigate(-1);
+    expect(session.node?.san).toBe('c5');
+    session.navigate(-1);
+    session.play(['e7e6']);
+    expect(session.node?.san).toBe('e6');
+    session.selectNode(branchEnd!);
+    session.navigate(-1);
+    session.navigate(1);
+    expect(session.node).toBe(branchEnd);
+  });
+
+  it('keeps the board in place as video moves arrive and resyncs to the latest move', () => {
+    const session = new PanelSession();
+    session.receive(snapshot());
+    session.play(['c7c5']);
+    session.receive(snapshot(2));
+    expect(session.node?.san).toBe('c5');
+    expect(session.game?.moves).toHaveLength(2);
+    session.backToVideo();
+    expect(session.node?.fen).toBe(afterE5);
+    expect(session.exploring).toBe(false);
+  });
+
+  it('maps a black-to-move video start to its actual fullmove numbers', () => {
+    const game = snapshot(2).games[0];
+    game.startFen = afterE4.replace(/ 1$/, ' 22');
+    game.moves = [game.moves[1], { san: 'Nf3', uci: 'g1f3', fenAfter: '', videoTime: 53 }];
+    expect(videoRows(game).map(row => [row.number, row.white?.san, row.black?.san]))
+      .toEqual([[22, undefined, 'e5'], [23, 'Nf3', undefined]]);
+  });
+
+  it('opens the clicked video position and sends its exact seek command', () => {
+    const messages: unknown[] = [];
+    const session = new PanelSession();
+    session.receive(snapshot(2));
+    session.seek('first', 1, command => messages.push(command));
+    expect(messages).toEqual([{ type: 'cbv:seek', tabId: 7, videoTime: 51 }]);
+    expect(session.node?.fen).toBe(afterE4);
+    session.receive(snapshot(2));
+    expect(session.node?.fen).toBe(afterE4);
+    const landed = snapshot(2);
+    landed.current!.ply = 1;
+    session.receive(landed);
+    session.receive(snapshot(2));
+    expect(session.node?.fen).toBe(afterE5);
+  });
+});
