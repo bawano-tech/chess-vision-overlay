@@ -55,6 +55,19 @@ class GeneratorTests(unittest.TestCase):
                             board.push(event.move)
                             self.assertEqual(board.fen(), event.truth["fenAfter"])
 
+    def test_board_rectangles_stay_in_requested_bounds_after_layout_switches(self):
+        for suite in self.scenarios.values():
+            for scenario in suite:
+                width, height = scenario["canvas"]
+                rects = [scenario["board"]]
+                if scenario.get("layout"):
+                    rects.append(scenario["layout"]["board"])
+                for x, y, size in rects:
+                    with self.subTest(scenario=scenario["name"], rect=(x, y, size)):
+                        self.assertTrue(280 <= size <= 900)
+                        self.assertTrue(0 <= x and x + size <= width)
+                        self.assertTrue(0 <= y and y + size <= height)
+
     def test_all_piece_sprites_rasterize_and_mono_distinguishes_colours(self):
         manifest = json.loads((DATA / "piece-sets.json").read_text())
         for item in manifest["sets"]:
