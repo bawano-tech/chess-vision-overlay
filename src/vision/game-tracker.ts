@@ -77,6 +77,9 @@ interface ReadingOptions {
   highlights?: readonly MoveHighlight[];
   movingSquares?: readonly number[];
   transitionOnly?: boolean;
+  /** First rectangle after a confirmed boardless gap and automatic reorientation. */
+  openingBoundary?: number;
+  openingOnly?: boolean;
 }
 
 const squareIndex = (square: string) => (8 - Number(square[1])) * 8 + square.charCodeAt(0) - 97;
@@ -136,7 +139,36 @@ export class GameTracker {
     // The last committed move is still one of the highlighted pairs.
     const holding = !!previousMove && matchesHighlight(previousMove.uci);
 
+    const boundary = options.openingBoundary;
+    if (boundary !== undefined && !this.seeking && game && !game.parent && game.moves.length > 1 &&
+        game.flipped !== flipped && confident >= 60) {
+      // A repeated opening beyond a boardless cut can belong to the next
+      // game. Reconstruct only an exact standard start or its unique first
+      // move before considering a restore into the old game.
+      const firstMoves = difference(classes(START), top) === 2 ? new Chess().moves({ verbose: true })
+        .filter(move => move.after.split(' ')[0] === placement) : [];
+      const firstMove = firstMoves.length === 1 ? firstMoves[0] : undefined;
+      if (placement === START || (firstMove && (!options.openingOnly || matchesHighlight(firstMove.lan)))) {
+        const opening = this.start(DEFAULT_POSITION, boundary, flipped, false);
+        opening.startTurnKnown = true;
+        if (firstMove) {
+          this.advance(opening, 0, { line: [firstMove], startFen: DEFAULT_POSITION, score: 0 }, time, flipped);
+        }
+        this.pending = null;
+        return true;
+      }
+    }
+    if (options.openingOnly) return false;
+
     if (this.seeking && this.restore(placement, time, flipped, turnHint)) return true;
+
+    const observed = this.observedBurst?.anchor === this.current ? this.observedBurst.positions : new Map<string, number>();
+    const rememberObserved = (fen: string) => {
+      if (observed.has(fen)) return;
+      if (observed.size >= 4) observed.delete(observed.keys().next().value!);
+      observed.set(fen, time);
+      this.observedBurst = { anchor: this.current, positions: observed };
+    };
 
     let reachableBurst = false;
     let alternatives: Candidate[] = [];

@@ -31,6 +31,8 @@ let moving = false;
 let samples: number[] = [];
 let lastReportedState: VisionState | undefined;
 let firstChangeAt: number | undefined;
+let boardMissingSince: number | undefined;
+let openingBoundary: number | undefined;
 const timings = { board: [] as number[], classify: [] as number[], latency: [] as number[] };
 
 function measure(values: number[], time: number): void {
@@ -87,6 +89,8 @@ function update(next: FrameContext): void {
     Object.values(timings).forEach((list) => { list.length = 0; });
   }
   if (newVideo || next.reset) {
+    boardMissingSince = undefined;
+    openingBoundary = undefined;
     finder.reset();
     readOrientation = true;
     triedOpeningContrast = false;
@@ -159,8 +163,15 @@ async function analyze(sample: FrameSample): Promise<void> {
   samples.push(performance.now());
   context.videoTime = sample.videoTime;
   const rect = found && finder.localRect(gray, sample.captureRect);
+  if (!finder.rect && tracker.current) boardMissingSince ??= sample.videoTime;
   if (!rect || sample.mode === 'search') {
     if (rect) {
+      if (boardMissingSince !== undefined) {
+        // A short loss of the crop is typically a layout change. Keep that
+        // game live and reserve opening recovery for a real boardless gap.
+        openingBoundary = sample.videoTime - boardMissingSince >= 1 ? sample.videoTime : undefined;
+        boardMissingSince = undefined;
+      }
       readOrientation = true;
       probeOpening = true;
       triedOpeningContrast = false;
@@ -234,7 +245,8 @@ async function analyze(sample: FrameSample): Promise<void> {
       }
     }
   }
-  if (openingProbe && (opening === undefined || (flipOverride !== null && flipOverride !== opening))) {
+  const openingOnly = openingProbe && (opening === undefined || (flipOverride !== null && flipOverride !== opening));
+  if (openingOnly && openingBoundary === undefined) {
     send(before !== finder.rect);
     return;
   }
@@ -252,9 +264,15 @@ async function analyze(sample: FrameSample): Promise<void> {
     const highlights = inferMoveHighlights(crop, probabilities);
     return tracker.read(probabilities, firstSeen, orientation, turnAfterHighlights(highlights), {
       highlights, transitionOnly, movingSquares: early ? decision.movingSquares : [],
+      openingOnly,
+      openingBoundary: flipOverride === null && !seekingPosition ? openingBoundary : undefined,
     });
   };
   let accepted = read(early || incremental);
+  if (openingOnly && !accepted) {
+    send(before !== finder.rect);
+    return;
+  }
   if (!accepted && incremental && !early) {
     // A changed source or destination can be missed by the thumbnail gate.
     // Retry the whole board while this settled image is available.
@@ -269,6 +287,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     retryFull = !accepted;
     if (accepted) {
       seekingPosition = false;
+      openingBoundary = undefined;
       readOrientation = false;
       pieceContrast = usePieceContrast;
       gate.accept();
