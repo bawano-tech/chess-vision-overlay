@@ -5,3 +5,5 @@ dist/
 
 .npm-cache/
 .panel-artifacts/
+.vision-work/
+.venv/

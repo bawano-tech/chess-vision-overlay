@@ -1,177 +1,323 @@
-import type { VisionPipelineUpdate } from '../vision/pipeline';
-import { VisionPipeline } from '../vision/pipeline';
+import type { VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
+import type { FrameContext, FrameSample, PlaybackState } from '../vision/frame-messages';
+import { emitBenchSnapshot } from './bench-hook';
 
-const STORAGE_KEY = 'cvo:lastVisionUpdate';
-const PANEL_ID = 'cvo-status-panel';
-const VIDEO_SCAN_INTERVAL_MS = 1000;
-const YOUTUBE_PLAYER_SELECTOR = '#movie_player, .html5-video-player, .ytp-chrome-controls, .ytp-player-content';
+const extensionOrigin = chrome.runtime.getURL('').replace(/\/$/, '');
+const events = ['loadeddata', 'emptied', 'resize', 'play', 'pause', 'ended', 'seeking', 'seeked'] as const;
 
-type ShortcutCommand = 'pause-sync' | 'flip-board' | 'toggle-eval-bar' | 'toggle-best-move' | 'toggle-settings';
-
-class ContentController {
-  private readonly pipeline = new VisionPipeline();
-  private currentVideo: HTMLVideoElement | null = null;
-  private scanIntervalId: number | null = null;
-  private statusText: HTMLElement | null = null;
-  private fenText: HTMLElement | null = null;
-  private regionText: HTMLElement | null = null;
-
-  init(): void {
-    this.mountStatusPanel();
-    this.bindKeyboardShortcuts();
-    this.startVideoScanning();
-    window.addEventListener('beforeunload', () => {
-      this.teardown();
-    });
-  }
-
-  private bindKeyboardShortcuts(): void {
-    window.addEventListener('keydown', (event) => {
-      if (event.repeat || !this.isYouTubePlayerFocused()) {
-        return;
-      }
-
-      const tagName = (event.target as HTMLElement | null)?.tagName?.toLowerCase();
-      if (tagName === 'input' || tagName === 'textarea') {
-        return;
-      }
-
-      switch (event.code) {
-        case 'Space':
-          event.preventDefault();
-          this.sendShortcut('pause-sync');
-          break;
-        case 'KeyF':
-          this.sendShortcut('flip-board');
-          break;
-        case 'KeyE':
-          this.sendShortcut('toggle-eval-bar');
-          break;
-        case 'KeyA':
-          this.sendShortcut('toggle-best-move');
-          break;
-        case 'KeyS':
-          this.sendShortcut('toggle-settings');
-          break;
-        default:
-          break;
-      }
-    });
-  }
-
-  private isYouTubePlayerFocused(): boolean {
-    const active = document.activeElement as HTMLElement | null;
-    if (!active) {
-      return false;
-    }
-
-    if (active.tagName.toLowerCase() === 'video') {
-      return true;
-    }
-
-    return Boolean(active.closest(YOUTUBE_PLAYER_SELECTOR));
-  }
-
-  private sendShortcut(command: ShortcutCommand): void {
-    chrome.runtime.sendMessage({ type: 'cvo:shortcut', command } as const, () => {
-      if (chrome.runtime.lastError) {
-        // Panel may be closed.
-      }
-    });
-  }
-
-  private mountStatusPanel(): void {
-    if (document.getElementById(PANEL_ID)) {
-      return;
-    }
-
-    const panel = document.createElement('aside');
-    panel.id = PANEL_ID;
-    panel.className = 'cvo-panel';
-    panel.innerHTML = `
-      <div class="cvo-panel__title">Chess Vision Overlay</div>
-      <div class="cvo-panel__row">
-        <span class="cvo-panel__label">Status</span>
-        <span id="cvo-status-value">Waiting for video...</span>
-      </div>
-      <div class="cvo-panel__row">
-        <span class="cvo-panel__label">FEN</span>
-        <code id="cvo-fen-value">-</code>
-      </div>
-      <div class="cvo-panel__row">
-        <span class="cvo-panel__label">Board</span>
-        <span id="cvo-region-value">-</span>
-      </div>
-    `;
-
-    document.body.append(panel);
-    this.statusText = panel.querySelector('#cvo-status-value');
-    this.fenText = panel.querySelector('#cvo-fen-value');
-    this.regionText = panel.querySelector('#cvo-region-value');
-  }
-
-  private startVideoScanning(): void {
-    this.scanAndAttachVideo();
-    this.scanIntervalId = window.setInterval(() => {
-      this.scanAndAttachVideo();
-    }, VIDEO_SCAN_INTERVAL_MS);
-  }
-
-  private scanAndAttachVideo(): void {
-    const videoElement = document.querySelector('video') as HTMLVideoElement | null;
-
-    if (!videoElement) {
-      this.updateStatus('Waiting for video...');
-      if (this.currentVideo) {
-        this.pipeline.stop();
-        this.currentVideo = null;
-      }
-      return;
-    }
-
-    if (this.currentVideo === videoElement) {
-      return;
-    }
-
-    if (this.currentVideo) {
-      this.pipeline.stop();
-    }
-
-    this.currentVideo = videoElement;
-    this.updateStatus('Tracking board...');
-    this.pipeline.start(videoElement, (update) => {
-      this.onPipelineUpdate(update);
-    });
-  }
-
-  private onPipelineUpdate(update: VisionPipelineUpdate): void {
-    this.fenText?.replaceChildren(update.fen);
-    this.regionText?.replaceChildren(
-      `${update.boardRegion.x},${update.boardRegion.y} ${update.boardRegion.width}x${update.boardRegion.height}`,
-    );
-    this.updateStatus(`Change: ${update.change}`);
-
-    const message = { type: 'cvo:vision-update', payload: update } as const;
-    chrome.runtime.sendMessage(message, () => {
-      if (chrome.runtime.lastError) {
-        // Panel may be closed; update is still persisted to storage.
-      }
-    });
-    void chrome.storage.local.set({ [STORAGE_KEY]: update });
-  }
-
-  private updateStatus(text: string): void {
-    this.statusText?.replaceChildren(text);
-  }
-
-  private teardown(): void {
-    if (this.scanIntervalId !== null) {
-      window.clearInterval(this.scanIntervalId);
-      this.scanIntervalId = null;
-    }
-    this.pipeline.stop();
-    this.currentVideo = null;
-  }
+function videoIdFromUrl(): string {
+  const url = new URL(location.href);
+  return url.searchParams.get('v') ?? url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1] ??
+    (import.meta.env.VITE_BENCH === '1' ? url.pathname + url.search : '');
 }
 
-new ContentController().init();
+function cropRect(video: HTMLVideoElement, board: VideoRect | null): VideoRect {
+  const width = video.videoWidth;
+  const height = video.videoHeight;
+  if (!board) return { x: 0, y: 0, width, height };
+  const x = Math.min(width - 1, Math.max(0, Math.floor(board.x - board.width * 0.04)));
+  const y = Math.min(height - 1, Math.max(0, Math.floor(board.y - board.height * 0.04)));
+  const right = Math.min(width, Math.max(x + 1, Math.ceil(board.x + board.width * 1.04)));
+  const bottom = Math.min(height, Math.max(y + 1, Math.ceil(board.y + board.height * 1.04)));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+class Capture {
+  private readonly frame = document.createElement('iframe');
+  private readonly token = crypto.randomUUID();
+  private video: HTMLVideoElement | null = null;
+  private observer: MutationObserver | undefined;
+  private frameCallback: number | undefined;
+  private enabled = true;
+  private bound = false;
+  private videoId = '';
+  private playback: PlaybackState = 'idle';
+  private epoch = 0;
+  private sequence = 0;
+  private inFlight: number | undefined;
+  private lastSampleAt = -Infinity;
+  private board: VideoRect | null = null;
+  private width = 0;
+  private height = 0;
+  private still = false;
+  private burstUntil = 0;
+  private flipOverride: boolean | null = null;
+  private pageTimes: number[] = [];
+  private useVideoPlanes = false;
+  private planesUnavailable = false;
+  private slowNativeSamples = 0;
+  private pausedBurstUntil = 0;
+
+  start(): void {
+    this.frame.src = chrome.runtime.getURL('vision.html');
+    this.frame.hidden = true;
+    this.frame.width = '0';
+    this.frame.height = '0';
+    this.frame.setAttribute('aria-hidden', 'true');
+    this.frame.tabIndex = -1;
+    window.addEventListener('message', this.onFrameMessage);
+    document.documentElement.append(this.frame);
+    document.addEventListener('yt-navigate-finish', this.scan);
+    document.addEventListener('fullscreenchange', this.scan);
+    chrome.runtime.onMessage.addListener(this.onCommand);
+    window.setInterval(this.scan, 500);
+    window.setInterval(this.pausedSample, 1000);
+    this.scan();
+  }
+
+  private sendContext(reset?: FrameContext['reset'], flipOverride?: boolean | null): void {
+    if (!this.bound) return;
+    const context: FrameContext = {
+      videoId: this.videoId, epoch: this.epoch, playback: this.playback,
+      videoTime: this.video?.currentTime ?? 0, reset, flipOverride,
+    };
+    this.frame.contentWindow?.postMessage({ type: 'cbv:context', context, token: this.token }, extensionOrigin);
+  }
+
+  private onFrameMessage = (event: MessageEvent): void => {
+    if (event.origin !== extensionOrigin || event.source !== this.frame.contentWindow) return;
+    const data = event.data;
+    if (data?.type === 'cbv:vision-ready' && typeof data.challenge === 'string') {
+      void chrome.runtime.sendMessage({ type: 'cbv:bind-vision', challenge: data.challenge, token: this.token })
+        .then((ready) => {
+          if (!ready) return;
+          this.bound = true;
+          this.inFlight = undefined;
+          this.sendContext('geometry', this.flipOverride);
+          this.pausedSample();
+        }).catch(console.error);
+    } else if (data?.type === 'cbv:done' && data.sequence === this.inFlight) {
+      this.inFlight = undefined;
+      if (this.playback === 'paused' && performance.now() < this.pausedBurstUntil) {
+        window.setTimeout(this.pausedSample, 125);
+      }
+    } else if (data?.type === 'cbv:capture-hint' && data.epoch === this.epoch) {
+      const wasSearching = !this.board;
+      this.board = data.rect;
+      this.still = data.still;
+      if (data.burst || (wasSearching && this.board)) {
+        this.still = false;
+        this.burstUntil = performance.now() + 2000;
+      }
+    } else if (data?.type === 'cbv:bench-snapshot') {
+      emitBenchSnapshot(data.snapshot as VisionSnapshot);
+    }
+  };
+
+  private scan = (): void => {
+    const player = document.querySelector('#movie_player');
+    const video = player?.querySelector<HTMLVideoElement>('video.html5-main-video') ??
+      player?.querySelector<HTMLVideoElement>('video') ??
+      document.querySelector<HTMLVideoElement>('video.html5-main-video') ??
+      document.querySelector('video');
+    const id = videoIdFromUrl();
+    const replace = video !== this.video;
+    const idChanged = id !== this.videoId;
+    if (replace) {
+      if (this.video && this.frameCallback !== undefined) this.video.cancelVideoFrameCallback(this.frameCallback);
+      for (const event of events) this.video?.removeEventListener(event, this.onPlayback);
+      this.observer?.disconnect();
+      this.video = video;
+      for (const event of events) video?.addEventListener(event, this.onPlayback);
+      this.frameCallback = undefined;
+      if (player) {
+        this.observer = new MutationObserver(this.onPlayback);
+        this.observer.observe(player, { attributes: true, attributeFilter: ['class'] });
+      }
+      this.schedule();
+    }
+    this.videoId = id;
+    if (idChanged) this.flipOverride = null;
+    this.refresh(replace || idChanged ? 'geometry' : undefined, idChanged ? null : undefined);
+  };
+
+  private onPlayback = (event?: Event | MutationRecord[]): void => {
+    if (event instanceof Event && event.type === 'seeked' && this.video?.paused) {
+      this.pausedBurstUntil = performance.now() + 1500;
+    }
+    this.refresh(event instanceof Event && event.type === 'seeking' ? 'seek' : undefined);
+    this.pausedSample();
+  };
+
+  private refresh(reset?: FrameContext['reset'], flipOverride?: boolean | null): void {
+    const video = this.video;
+    const width = video?.videoWidth ?? 0;
+    const height = video?.videoHeight ?? 0;
+    const next: PlaybackState = !this.enabled || !video || !this.videoId ? 'idle' :
+      document.querySelector('#movie_player.ad-showing') ? 'ad' :
+      video.seeking ? 'seeking' : video.paused || video.ended ? 'paused' : 'active';
+    if (width !== this.width || height !== this.height) {
+      reset ??= 'geometry';
+      this.useVideoPlanes = false;
+      this.planesUnavailable = false;
+      this.slowNativeSamples = 0;
+    }
+    if (this.playback === 'ad' && next !== 'ad') reset ??= 'geometry';
+    const changed = next !== this.playback;
+    this.width = width;
+    this.height = height;
+    this.playback = next;
+    if (reset) {
+      this.board = null;
+      this.still = false;
+    }
+    if (reset || changed || flipOverride !== undefined) {
+      this.epoch++;
+      this.lastSampleAt = -Infinity;
+      this.sendContext(reset, flipOverride);
+    }
+  }
+
+  private schedule(): void {
+    const video = this.video;
+    this.frameCallback = video?.requestVideoFrameCallback((now, metadata) => {
+      if (video !== this.video) return;
+      this.schedule();
+      this.trySample(now, metadata.mediaTime);
+    });
+  }
+
+  private pausedSample = (): void => {
+    if (this.playback === 'paused' && this.video) this.trySample(performance.now(), this.video.currentTime);
+  };
+
+  private trySample(now: number, videoTime: number): void {
+    const video = this.video;
+    if (!video || !this.bound || this.inFlight !== undefined ||
+      (this.playback !== 'active' && this.playback !== 'paused') ||
+      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return;
+    const interval = this.playback === 'paused' ? (now < this.pausedBurstUntil ? 125 : 1000) :
+      !this.board ? 500 : now < this.burstUntil ? 125 : this.still ? 1000 : 250;
+    if (now - this.lastSampleAt < interval - 4) return;
+
+    const started = performance.now();
+    const source = cropRect(video, this.board);
+    const mode = this.board ? 'crop' : 'search';
+    const epoch = this.epoch;
+    const sequence = ++this.sequence;
+    const resizeWidth = mode === 'search' ? 640 : 512;
+    const resizeHeight = mode === 'search' ? Math.max(1, Math.round(640 * source.height / source.width)) : 512;
+    this.inFlight = sequence;
+    this.lastSampleAt = now;
+    const info = {
+      token: this.token, sequence, epoch, mode, captureRect: source, videoTime,
+      sentAt: performance.timeOrigin + started,
+    } as const;
+    const useVideoPlanes = this.useVideoPlanes;
+    let capture: Promise<FrameSample>;
+    try {
+      capture = useVideoPlanes ? this.capturePlanes(video, info) :
+        createImageBitmap(video, source.x, source.y, source.width, source.height, {
+          resizeWidth, resizeHeight, resizeQuality: 'low',
+        }).then((image) => ({ ...info, type: 'cbv:bitmap', image }));
+    } catch (error) {
+      this.inFlight = undefined;
+      console.error('Chess Board Vision capture:', error);
+      return;
+    }
+    const invocationMs = performance.now() - started;
+    void capture.then((message) => {
+      const continuation = performance.now();
+      if (epoch !== this.epoch || !this.frame.contentWindow) {
+        if (message.type === 'cbv:bitmap') message.image.close();
+        this.inFlight = undefined;
+        return;
+      }
+      try {
+        this.frame.contentWindow.postMessage(message, extensionOrigin,
+          [message.type === 'cbv:bitmap' ? message.image : message.bytes]);
+      } catch (error) {
+        if (message.type === 'cbv:bitmap') message.image.close();
+        throw error;
+      }
+      const pageMs = invocationMs + performance.now() - continuation;
+      this.pageTimes.push(pageMs);
+      if (!useVideoPlanes && !this.planesUnavailable && typeof VideoFrame !== 'undefined') {
+        // Some decoder surfaces synchronously convert the full frame to
+        // RGB on this path. Switch after a large spike or two slow samples.
+        this.slowNativeSamples = pageMs > 2 ? this.slowNativeSamples + 1 : 0;
+        if (pageMs > 8 || this.slowNativeSamples >= 2) this.useVideoPlanes = true;
+      }
+      if (this.pageTimes.length > 31) this.pageTimes.shift();
+      const ms = [...this.pageTimes].sort((a, b) => a - b)[this.pageTimes.length >> 1];
+      this.frame.contentWindow.postMessage({ type: 'cbv:page-perf', token: this.token, ms }, extensionOrigin);
+    }).catch((error: unknown) => {
+      this.inFlight = undefined;
+      if (useVideoPlanes) {
+        this.useVideoPlanes = false;
+        this.planesUnavailable = true;
+      }
+      console.error('Chess Board Vision capture:', error);
+    });
+  }
+
+  private async capturePlanes(
+    video: HTMLVideoElement,
+    info: Omit<Extract<FrameSample, { type: 'cbv:bitmap' }>, 'image' | 'type'>,
+  ): Promise<FrameSample> {
+    const timestamp = Math.round(info.videoTime * 1_000_000);
+    const frame = new VideoFrame(video, { timestamp });
+    try {
+      const visible = frame.visibleRect;
+      if (!visible || !frame.format) throw new Error('Unsupported decoder surface');
+      const crop = info.captureRect;
+      const sx = visible.width / video.videoWidth;
+      const sy = visible.height / video.videoHeight;
+      // Preserve whole chroma samples on planar 4:2:0 and 4:2:2 formats.
+      const x = Math.max(visible.x, Math.floor((visible.x + crop.x * sx) / 2) * 2);
+      const y = Math.max(visible.y, Math.floor((visible.y + crop.y * sy) / 2) * 2);
+      const right = Math.min(visible.right, Math.ceil((visible.x + (crop.x + crop.width) * sx) / 2) * 2);
+      const bottom = Math.min(visible.bottom, Math.ceil((visible.y + (crop.y + crop.height) * sy) / 2) * 2);
+      const rect = { x, y, width: right - x, height: bottom - y };
+      const bytes = new ArrayBuffer(frame.allocationSize({ rect }));
+      const layout = await frame.copyTo(bytes, { rect });
+      return {
+        ...info, type: 'cbv:video-planes', bytes,
+        captureRect: { x: (x - visible.x) / sx, y: (y - visible.y) / sy, width: rect.width / sx, height: rect.height / sy },
+        frame: { format: frame.format, colorSpace: frame.colorSpace.toJSON(), timestamp, layout,
+          codedWidth: rect.width, codedHeight: rect.height },
+      };
+    } finally {
+      frame.close();
+    }
+  }
+
+  private onCommand = (
+    command: VideoCommand, sender: chrome.runtime.MessageSender, reply: (received: boolean) => void,
+  ): void => {
+    if (sender.id !== chrome.runtime.id || sender.tab) return;
+    switch (command.type) {
+      case 'cbv:play':
+        void this.video?.play().catch(() => {});
+        break;
+      case 'cbv:pause':
+        this.video?.pause();
+        break;
+      case 'cbv:seek':
+        if (this.video && Number.isFinite(command.videoTime)) this.video.currentTime = Math.max(0, command.videoTime);
+        break;
+      case 'cbv:set-tracking':
+        if (this.enabled !== command.enabled) {
+          this.enabled = command.enabled;
+          if (command.enabled && this.video?.paused) this.pausedBurstUntil = performance.now() + 1500;
+          this.refresh(command.enabled ? 'seek' : undefined);
+          this.pausedSample();
+        }
+        break;
+      case 'cbv:force-flip':
+        this.flipOverride = command.flipped;
+        this.refresh(undefined, this.flipOverride);
+        this.pausedSample();
+        break;
+      case 'cbv:rescan':
+        this.refresh('geometry');
+        this.pausedSample();
+        break;
+      default:
+        return;
+    }
+    reply(true);
+  };
+}
+
+new Capture().start();
