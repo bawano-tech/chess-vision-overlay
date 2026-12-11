@@ -1,0 +1,303 @@
+{
+  "video": "v1",
+  "trueGames": 1,
+  "source": "Screenshot read in the printed Black-side coordinates. Side to move from the highlighted last-move destination and, where covered or annotated, adjacent boards.",
+  "notes": "The board geometry and yellow highlights are readable at all checkpoints. Black’s back rank is partly covered by subtitles at some times. Crops at 221.6–224.3 seconds show a rewind to Nxc6 and a return to the same continuation without additional moves.",
+  "checkpoints": [
+    {
+      "file": "v1-00.png",
+      "videoTime": 204.54716,
+      "status": "position",
+      "fen": "r1bqkb1r/pp1p1ppp/2n1pn2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w",
+      "source": "Board and last-move evidence: Nf6."
+    },
+    {
+      "file": "v1-01.png",
+      "videoTime": 214.673216,
+      "status": "position",
+      "fen": "r1bqkb1r/p2p1ppp/2p1pn2/8/4P3/2N5/PPP2PPP/R1BQKB1R w",
+      "source": "Board and last-move evidence: bxc6."
+    },
+    {
+      "file": "v1-02.png",
+      "videoTime": 224.78661,
+      "status": "position",
+      "fen": "r1bqkb1r/p2p1ppp/2p1pn2/8/2B1P3/2N5/PPP2PPP/R1BQK2R b",
+      "source": "Board and last-move evidence: Bc4."
+    },
+    {
+      "file": "v1-03.png",
+      "videoTime": 234.888384,
+      "status": "position",
+      "fen": "r1bqkb1r/p4ppp/2p1pn2/3p4/2B1P3/2N5/PPP2PPP/R1BQK2R w",
+      "source": "Board and last-move evidence: d5."
+    },
+    {
+      "file": "v1-04.png",
+      "videoTime": 244.989592,
+      "status": "position",
+      "fen": "r1bqkb1r/p4ppp/4pn2/3p4/2B5/2N5/PPP2PPP/R1BQK2R w",
+      "source": "Board and last-move evidence: cxd5."
+    },
+    {
+      "file": "v1-05.png",
+      "videoTime": 255.094757,
+      "status": "position",
+      "fen": "r1bqkb1r/p4ppp/4pn2/3p4/8/2NB4/PPP2PPP/R1BQK2R b",
+      "source": "Board and last-move evidence: Bd3."
+    },
+    {
+      "file": "v1-06.png",
+      "videoTime": 265.208343,
+      "status": "position",
+      "fen": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 b",
+      "source": "Board and last-move evidence: O-O."
+    },
+    {
+      "file": "v1-07.png",
+      "videoTime": 275.325433,
+      "status": "position",
+      "fen": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 b",
+      "source": "Board and last-move evidence: O-O."
+    },
+    {
+      "file": "v1-08.png",
+      "videoTime": 285.450449,
+      "status": "position",
+      "fen": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 w",
+      "source": "Board and last-move evidence: h6."
+    },
+    {
+      "file": "v1-09.png",
+      "videoTime": 295.565966,
+      "status": "position",
+      "fen": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 b",
+      "source": "Board and last-move evidence: Qf3."
+    },
+    {
+      "file": "v1-10.png",
+      "videoTime": 305.677217,
+      "status": "position",
+      "fen": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 w",
+      "source": "Board and last-move evidence: O-O."
+    },
+    {
+      "file": "v1-11.png",
+      "videoTime": 315.780702,
+      "status": "position",
+      "fen": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Re1."
+    },
+    {
+      "file": "v1-12.png",
+      "videoTime": 325.88656,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 w",
+      "source": "Board and last-move evidence: Rb8."
+    },
+    {
+      "file": "v1-13.png",
+      "videoTime": 335.984696,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Nb5."
+    },
+    {
+      "file": "v1-14.png",
+      "videoTime": 346.088866,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Nb5."
+    },
+    {
+      "file": "v1-15.png",
+      "videoTime": 356.202607,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Nb5."
+    },
+    {
+      "file": "v1-16.png",
+      "videoTime": 366.315367,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Nb5."
+    },
+    {
+      "file": "v1-17.png",
+      "videoTime": 376.428575,
+      "status": "position",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Board and last-move evidence: Nb5."
+    },
+    {
+      "file": "v1-18.png",
+      "videoTime": 386.539931,
+      "status": "animation",
+      "fen": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+      "source": "Black is dragging the bishop from d6 to e7. The highlighted white knight move c3–b5 remains on the board, and Black’s clock is active."
+    },
+    {
+      "file": "v1-19.png",
+      "videoTime": 396.64693,
+      "status": "position",
+      "fen": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 w",
+      "source": "Board and last-move evidence: Be7."
+    },
+    {
+      "file": "v1-20.png",
+      "videoTime": 406.736106,
+      "status": "position",
+      "fen": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 b",
+      "source": "Board and last-move evidence: Bf4."
+    },
+    {
+      "file": "v1-21.png",
+      "videoTime": 416.824383,
+      "status": "position",
+      "fen": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 b",
+      "source": "Board and last-move evidence: Bf4."
+    },
+    {
+      "file": "v1-22.png",
+      "videoTime": 426.935992,
+      "status": "position",
+      "fen": "2bq1rk1/pr2bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 w",
+      "source": "Board and last-move evidence: Rb7."
+    },
+    {
+      "file": "v1-23.png",
+      "videoTime": 437.042801,
+      "status": "position",
+      "fen": "2bq1rk1/pr2bpp1/4pn1p/1N1pB3/8/3B1Q2/PPP2PPP/R3R1K1 b",
+      "source": "Board and last-move evidence: Be5."
+    }
+  ],
+  "moveEvidence": {
+    "source": "Piece placement and last-move highlights transcribed from successive recording crops and cross-checked against screenshot checkpoints. Dragging, temporary annotations and rewinds were excluded.",
+    "openingPliesBeforeRecording": 0,
+    "moves": [
+      {
+        "uci": "g8f6",
+        "san": "Nf6",
+        "before": "r1bqkbnr/pp1p1ppp/2n1p3/8/3NP3/2N5/PPP2PPP/R1BQKB1R b",
+        "after": "r1bqkb1r/pp1p1ppp/2n1pn2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w"
+      },
+      {
+        "uci": "d4c6",
+        "san": "Nxc6",
+        "before": "r1bqkb1r/pp1p1ppp/2n1pn2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w",
+        "after": "r1bqkb1r/pp1p1ppp/2N1pn2/8/4P3/2N5/PPP2PPP/R1BQKB1R b"
+      },
+      {
+        "uci": "b7c6",
+        "san": "bxc6",
+        "before": "r1bqkb1r/pp1p1ppp/2N1pn2/8/4P3/2N5/PPP2PPP/R1BQKB1R b",
+        "after": "r1bqkb1r/p2p1ppp/2p1pn2/8/4P3/2N5/PPP2PPP/R1BQKB1R w"
+      },
+      {
+        "uci": "f1c4",
+        "san": "Bc4",
+        "before": "r1bqkb1r/p2p1ppp/2p1pn2/8/4P3/2N5/PPP2PPP/R1BQKB1R w",
+        "after": "r1bqkb1r/p2p1ppp/2p1pn2/8/2B1P3/2N5/PPP2PPP/R1BQK2R b"
+      },
+      {
+        "uci": "d7d5",
+        "san": "d5",
+        "before": "r1bqkb1r/p2p1ppp/2p1pn2/8/2B1P3/2N5/PPP2PPP/R1BQK2R b",
+        "after": "r1bqkb1r/p4ppp/2p1pn2/3p4/2B1P3/2N5/PPP2PPP/R1BQK2R w"
+      },
+      {
+        "uci": "e4d5",
+        "san": "exd5",
+        "before": "r1bqkb1r/p4ppp/2p1pn2/3p4/2B1P3/2N5/PPP2PPP/R1BQK2R w",
+        "after": "r1bqkb1r/p4ppp/2p1pn2/3P4/2B5/2N5/PPP2PPP/R1BQK2R b"
+      },
+      {
+        "uci": "c6d5",
+        "san": "cxd5",
+        "before": "r1bqkb1r/p4ppp/2p1pn2/3P4/2B5/2N5/PPP2PPP/R1BQK2R b",
+        "after": "r1bqkb1r/p4ppp/4pn2/3p4/2B5/2N5/PPP2PPP/R1BQK2R w"
+      },
+      {
+        "uci": "c4d3",
+        "san": "Bd3",
+        "before": "r1bqkb1r/p4ppp/4pn2/3p4/2B5/2N5/PPP2PPP/R1BQK2R w",
+        "after": "r1bqkb1r/p4ppp/4pn2/3p4/8/2NB4/PPP2PPP/R1BQK2R b"
+      },
+      {
+        "uci": "f8d6",
+        "san": "Bd6",
+        "before": "r1bqkb1r/p4ppp/4pn2/3p4/8/2NB4/PPP2PPP/R1BQK2R b",
+        "after": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQK2R w"
+      },
+      {
+        "uci": "e1g1",
+        "san": "O-O",
+        "before": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQK2R w",
+        "after": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 b"
+      },
+      {
+        "uci": "h7h6",
+        "san": "h6",
+        "before": "r1bqk2r/p4ppp/3bpn2/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 b",
+        "after": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 w"
+      },
+      {
+        "uci": "d1f3",
+        "san": "Qf3",
+        "before": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB4/PPP2PPP/R1BQ1RK1 w",
+        "after": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 b"
+      },
+      {
+        "uci": "e8g8",
+        "san": "O-O",
+        "before": "r1bqk2r/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 b",
+        "after": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 w"
+      },
+      {
+        "uci": "f1e1",
+        "san": "Re1",
+        "before": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B2RK1 w",
+        "after": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 b"
+      },
+      {
+        "uci": "a8b8",
+        "san": "Rb8",
+        "before": "r1bq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 b",
+        "after": "1rbq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 w"
+      },
+      {
+        "uci": "c3b5",
+        "san": "Nb5",
+        "before": "1rbq1rk1/p4pp1/3bpn1p/3p4/8/2NB1Q2/PPP2PPP/R1B1R1K1 w",
+        "after": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b"
+      },
+      {
+        "uci": "d6e7",
+        "san": "Be7",
+        "before": "1rbq1rk1/p4pp1/3bpn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 b",
+        "after": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 w"
+      },
+      {
+        "uci": "c1f4",
+        "san": "Bf4",
+        "before": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/8/3B1Q2/PPP2PPP/R1B1R1K1 w",
+        "after": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 b"
+      },
+      {
+        "uci": "b8b7",
+        "san": "Rb7",
+        "before": "1rbq1rk1/p3bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 b",
+        "after": "2bq1rk1/pr2bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 w"
+      },
+      {
+        "uci": "f4e5",
+        "san": "Be5",
+        "before": "2bq1rk1/pr2bpp1/4pn1p/1N1p4/5B2/3B1Q2/PPP2PPP/R3R1K1 w",
+        "after": "2bq1rk1/pr2bpp1/4pn1p/1N1pB3/8/3B1Q2/PPP2PPP/R3R1K1 b"
+      }
+    ],
+    "lines": []
+  }
+}
