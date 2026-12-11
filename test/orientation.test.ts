@@ -29,3 +29,19 @@ it('uses the highlighted pawn move in an endgame with advanced pawns', () => {
   expect(inferOrientation(probs, undefined, undefined, image)).toBe(true);
   expect(inferTurn(image, probs)).toBe('b');
 });
+
+it('finds a yellow move pair despite an unrelated red annotation', () => {
+  const size = 128;
+  const data = new Uint8ClampedArray(size * size * 4);
+  const colors: Record<number, number[]> = {
+    18: [246, 234, 114], 33: [221, 196, 74], 21: [235, 120, 99],
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const row = y >> 4, col = x >> 4;
+      const base = (row + col) % 2 ? [184, 135, 99] : [238, 214, 176];
+      data.set([...(colors[row * 8 + col] ?? base), 255], (y * size + x) * 4);
+    }
+  }
+  expect(inferTurn({ data, width: size, height: size } as ImageData, probabilities({ 18: 'N', 21: 'n' }))).toBe('b');
+});
