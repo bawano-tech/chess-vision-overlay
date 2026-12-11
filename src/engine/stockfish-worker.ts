@@ -1,9 +1,10 @@
-import { UciSearch, type EngineInfo } from './uci';
+import { OVERLAY_BUDGET, searchThreads, UciSearch, type EngineInfo } from './uci';
 
-interface EngineOptions { threads: number; hash: number; lines: number }
+interface EngineOptions { threads: number; hash: number; lines: number; background: boolean }
 export interface EngineStatus {
   version: string;
   threads: number;
+  build: 'threaded' | 'single';
   isolated: boolean;
   state: 'starting' | 'ready' | 'unavailable';
 }
@@ -13,10 +14,6 @@ const builds = {
   single: 'stockfish-17.1-lite-single-03e3232.js',
 };
 const UPDATE_INTERVAL_MS = 100;
-
-export function recommendedThreads(): number {
-  return Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 1) - 1));
-}
 
 export class StockfishEngine {
   private worker: Worker | null = null;
@@ -73,10 +70,10 @@ export class StockfishEngine {
   }
 
   private start(threaded: boolean): void {
-    const threads = threaded ? Math.min(this.options.threads || recommendedThreads(), recommendedThreads()) : 1;
+    const threads = threaded ? searchThreads(navigator.hardwareConcurrency, this.options.threads, this.options.background) : 1;
     const isolated = self.crossOriginIsolated;
     let version = 'Stockfish';
-    const status = (state: EngineStatus['state']) => this.onStatus({ version, threads, isolated, state });
+    const status = (state: EngineStatus['state']) => this.onStatus({ version, threads, build: threaded ? 'threaded' : 'single', isolated, state });
     const fail = () => {
       this.releaseWorker();
       this.clearUpdate();
@@ -95,8 +92,8 @@ export class StockfishEngine {
     const send = (command: string) => worker.postMessage(command);
     this.search = new UciSearch(command => {
       send(command);
-      if (command === 'go infinite') this.onSearchStarted(performance.now() - this.requestedAt);
-    }, info => this.acceptInfo(info));
+      if (command.startsWith('go ')) this.onSearchStarted(performance.now() - this.requestedAt);
+    }, info => this.acceptInfo(info), this.options.background ? OVERLAY_BUDGET : undefined);
     this.startupTimer = window.setTimeout(fail, 8000);
     worker.addEventListener('error', () => {
       if (worker === this.worker) fail();

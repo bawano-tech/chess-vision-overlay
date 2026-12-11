@@ -66,11 +66,7 @@ export class MovesView {
         this.highlighted = selected;
         if (selected) {
           selected.setAttribute('aria-current', 'true');
-          if (selected.offsetTop + selected.offsetHeight > this.list.scrollTop + this.list.clientHeight) {
-            this.list.scrollTop = selected.offsetTop + selected.offsetHeight - this.list.clientHeight + 4;
-          } else if (selected.offsetTop < this.list.scrollTop) {
-            this.list.scrollTop = selected.offsetTop - 4;
-          }
+          this.revealMove(selected);
         }
       }
     }
@@ -85,6 +81,17 @@ export class MovesView {
     this.variations.hidden = roots.length === 0;
     this.tree.replaceChildren();
     for (const root of roots) this.branch(root, activeVariation);
+  }
+
+  private revealMove(selected: HTMLElement): void {
+    const opening = this.list.querySelector('.opening-row');
+    if (opening?.contains(selected)) return;
+    const viewport = this.list.getBoundingClientRect();
+    const top = Math.max(viewport.top + this.list.clientTop, opening?.getBoundingClientRect().bottom ?? 0);
+    const bottom = viewport.top + this.list.clientTop + this.list.clientHeight;
+    const move = selected.getBoundingClientRect();
+    if (move.bottom > bottom) this.list.scrollTop += Math.ceil(move.bottom - bottom);
+    else if (move.top < top) this.list.scrollTop -= Math.ceil(top - move.top);
   }
 
   private videoHistory(main: TrackedGame, lines: TrackedGame[]): HTMLElement[] {
@@ -122,7 +129,7 @@ export class MovesView {
     const start = document.createElement('div');
     start.append(this.videoMove('Start', main.id, 0, main.startVideoTime, ' video-start'));
     appendLines(start, main.id, 0, 'start');
-    const rows = videoRows(main).map(row => {
+    const rows = videoRows(main).map((row, index) => {
       const element = document.createElement('div');
       element.className = 'move-row';
       const number = document.createElement('span');
@@ -137,6 +144,7 @@ export class MovesView {
         element.append(button);
         appendLines(element, main.id, move.ply, numberedMove(row.number, side, move.san));
       }
+      if (index === 0 && !element.querySelector('.video-line')) element.classList.add('opening-row');
       return element;
     });
     return [start, ...rows];
@@ -147,7 +155,13 @@ export class MovesView {
     button.dataset.gameId = gameId;
     button.dataset.ply = String(ply);
     const seconds = Math.floor(time);
-    button.title = `Seek to ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const timestamp = document.createElement('time');
+    timestamp.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    timestamp.dateTime = `PT${seconds}S`;
+    button.setAttribute('aria-label', san);
+    button.title = `Seek to ${timestamp.textContent}`;
+    button.setAttribute('aria-description', button.title);
+    button.append(timestamp);
     return button;
   }
 

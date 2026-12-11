@@ -34,7 +34,7 @@ export default defineConfig(async ({ mode }) => {
   const config = structuredClone(manifest) as typeof manifest & {
     content_scripts: { matches: string[]; js: string[]; css?: string[] }[];
   };
-  config.web_accessible_resources[0].resources = ['src/vision/frame.html'];
+  config.web_accessible_resources[0].resources[0] = 'src/vision/frame.html';
   if (bench) {
     const loopback = ['http://127.0.0.1/*', 'http://localhost/*'];
     config.host_permissions.push(...loopback);
@@ -48,7 +48,10 @@ export default defineConfig(async ({ mode }) => {
   }
 
   return {
-    define: { 'import.meta.env.VITE_BENCH': JSON.stringify(bench ? '1' : '0') },
+    define: {
+      'import.meta.env.VITE_BENCH': JSON.stringify(bench ? '1' : '0'),
+      'import.meta.env.VITE_BENCH_OVERLAY': JSON.stringify(bench && process.env.CBV_BENCH_OVERLAY === '1' ? '1' : '0'),
+    },
     plugins: [
       crx({ manifest: config as Parameters<typeof crx>[0]['manifest'] }),
       {
@@ -59,6 +62,11 @@ export default defineConfig(async ({ mode }) => {
             type: 'asset',
             fileName: 'engine/Copying.txt',
             source: await readFile(join(stockfishRoot, 'Copying.txt')),
+          });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'LICENSE',
+            source: await readFile(new URL('./LICENSE', import.meta.url)),
           });
           // The classic worker starts pthreads from its own URL and locates
           // its sibling WASM by name, so preserve both upstream filenames.
@@ -103,7 +111,7 @@ export default defineConfig(async ({ mode }) => {
       outDir: process.env.CBV_BENCH_DIST ?? 'dist',
       emptyOutDir: true,
       target: 'es2022',
-      rollupOptions: { input: { vision: 'src/vision/frame.html' } },
+      rollupOptions: { input: { vision: 'src/vision/frame.html', offscreen: 'src/engine/offscreen.html' } },
     },
   };
 });
