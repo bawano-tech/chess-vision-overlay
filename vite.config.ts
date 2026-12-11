@@ -63,6 +63,11 @@ export default defineConfig(async ({ mode }) => {
             fileName: 'engine/Copying.txt',
             source: await readFile(join(stockfishRoot, 'Copying.txt')),
           });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'LICENSE',
+            source: await readFile(new URL('./LICENSE', import.meta.url)),
+          });
           // The classic worker starts pthreads from its own URL and locates
           // its sibling WASM by name, so preserve both upstream filenames.
           for (const build of stockfishBuilds) {

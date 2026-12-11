@@ -2,9 +2,8 @@
   "manifest_version": 3,
   "name": "Chess Board Vision",
   "version": "0.2.0",
-  "description": "See the engine's evaluation and best moves for the chess position in any YouTube video. Runs on your computer.",
+  "description": "Stockfish analysis beside recorded YouTube chess videos. Free, open source, runs on your computer.",
   "permissions": [
-    "activeTab",
     "sidePanel",
     "storage",
     "offscreen",
