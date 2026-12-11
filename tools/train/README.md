@@ -66,6 +66,7 @@ The parity test compares the imported weights against
 ONNX Runtime Web before training.
 
 ```bash
+git show 69bbef5:public/models/piece-classifier.onnx > "$CBV_TRAIN_OUT/baseline.onnx"
 timeout 100 .venv/bin/python tools/train/test_pipeline.py
 time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
@@ -225,3 +226,109 @@ commands above stop at the exact completed epoch while preserving the original
 learning-rate schedule. The four main fitting commands consumed 67m 33s wall
 time and 2h 14m combined process CPU time, including the original teacher
 cache. [Full evaluation report](../../docs/reports/piece-model.md)
+
+## Round 2 worker-crop refit
+
+Use the setup above for the repository-local Node packages, Chromium, and
+Python CPU environment. Install both Python requirements files. The round 2
+baseline is the quantized RGB model at `69bbef5`.
+
+```bash
+git show 69bbef5:public/models/piece-classifier.onnx > "$CBV_TRAIN_OUT/baseline.onnx"
+time timeout 1800 nice -n 8 .venv/bin/python -u tools/train/generate_worker_training.py \
+  --boards 1280 --seed 24619
+time timeout 1800 nice -n 8 node tools/train/worker-crops.mjs train
+time timeout 1800 nice -n 5 .venv/bin/python -u tools/train/worker_refit.py \
+  --threads 4 --checkpoint "$CBV_TRAIN_OUT/refit.pt" fit --stop-after-epochs 2
+
+for mix in .30 .55 .80 1.00; do
+  timeout 90 nice -n 8 .venv/bin/python tools/train/worker_refit.py \
+    --threads 1 --checkpoint "$CBV_TRAIN_OUT/refit.pt" export \
+    --mix "$mix" --output "$CBV_TRAIN_OUT/refit-${mix//./}.onnx"
+done
+
+time timeout 1800 nice -n 5 .venv/bin/python -u tools/train/worker_refit.py \
+  --threads 2 --checkpoint "$CBV_TRAIN_OUT/linear.pt" calibrate
+
+for mix in .45 .75 1.00; do
+  timeout 90 nice -n 8 .venv/bin/python tools/train/worker_refit.py \
+    --threads 1 --checkpoint "$CBV_TRAIN_OUT/linear.pt" export \
+    --mix "$mix" --output "$CBV_TRAIN_OUT/linear-${mix//./}.onnx"
+done
+```
+
+The training positions exclude all games assigned to the smoke and standard
+videos. The artwork comes from the existing train-tagged bench sets and the
+two licensed additions documented above. Metallic finishes vary brightness,
+relief, and hue across silver, gold, bronze, and cooler palettes. Both
+colours are rendered on green and other board themes with independent square
+overlays, JPEG or H.264, and sub-pixel crop offsets. Chromium takes the same
+4%-padded bitmap capture at 512 × 512 as the worker, then extracts the
+rounded board rectangle using the extension's RGB sampler. Some training
+samples use native crops or the worker's foreground-contrast transform.
+
+The fit uses occupied tiles and the frozen quantized backbone's six
+white-minus-black logits. It starts from the deployed colour head and
+penalizes drift, with a larger penalty on original artwork. Validation holds
+out complete synthetic boards. Export interpolates the colour tensors back
+toward the deployed weights and writes them into the existing ONNX graph.
+The calibration variant freezes the intermediate colour features too and
+fits the 48-weight final projection and bias on 12,288 occupied tiles.
+The convolution operators, quantization scales, and tensor interface are
+shared across all candidates.
+
+To resume sampling the training images, copy the partial `worker-train.tmp`
+to a separate file and set `CBV_WORKER_TRAIN_RESUME` to that file. Keep the
+same rendered manifest. Sampling trims an incomplete final board and starts
+at the next manifest record.
+
+For held-out evaluation, generate the same smoke and standard videos and
+500 test exports as above. Pack the native crops and the goldens using
+`--channels 3`. Then use Chromium to collect the production-sized crops.
+
+```bash
+time timeout 1800 nice -n 8 node tools/train/worker-crops.mjs smoke
+bash tools/train/worker-standard.sh
+bash tools/train/worker-standard.sh native
+time timeout 1800 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/baseline.onnx"
+time timeout 1800 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/linear-100.onnx"
+time timeout 900 node tools/train/speed.mjs "$CBV_TRAIN_OUT/baseline.onnx" \
+  "$CBV_TRAIN_OUT/linear-100.onnx"
+CBV_VISION_TEST_MODEL="$CBV_TRAIN_OUT/linear-100.onnx" \
+  timeout 600 node test/vision-accuracy.mjs
+```
+
+The worker-crop commands decode truth openings and move frames from the
+actual encoded videos with FFmpeg. They reconstruct I420 VideoFrames using
+the colour space reported by Chromium's video decoder and run board search
+and refinement at the production dimensions. Set `CBV_WORKER_LIVE_SEEK=1`
+to use direct Chromium video-element seeking. Classifier scores use the
+truth orientation. Standard collection saves independent five-clip shards
+and combines them in scenario order.
+The evaluator records same-shape opposite-colour errors, the subset assigned
+at least 0.90 confidence, and tile and board scores for each set and theme.
+Set `CBV_EVAL_SOURCES` to a comma-separated source list to score a subset.
+An optional comma-separated clip list after the worker suite name is useful
+for a focused trace. Use a separate output directory for partial collections.
+
+Run the end-to-end before and after commands with the matching artifact in
+`public/models/`. The standard coordinator invokes six five-clip shards
+at 1× and runs two at a time. Each shard and smoke invocation has its own
+timeout and log.
+
+```bash
+cp "$CBV_TRAIN_OUT/baseline.onnx" public/models/piece-classifier.onnx
+git show 69bbef5:public/models/piece-classifier.json > public/models/piece-classifier.json
+bash tools/train/bench-round2.sh before smoke
+bash tools/train/bench-round2.sh before standard
+cp "$CBV_TRAIN_OUT/linear-100.onnx" public/models/piece-classifier.onnx
+git show HEAD:public/models/piece-classifier.json > public/models/piece-classifier.json
+bash tools/train/bench-round2.sh after smoke
+bash tools/train/bench-round2.sh after standard
+```
+
+The 1,280 renders took 29m 55s. Chromium sampling took another 17m 23s
+after resuming from the first 188 boards. The full refit reached two
+epochs in its 30m run and retained epoch one. The final projection fit
+took 2m 22s. See the [round 2 report](../../docs/reports/piece-model-2.md)
+for the candidate comparison and verification measurements.
