@@ -75,3 +75,18 @@ it('matches faint pink marks on the same dark sand colour', () => {
   }
   expect(inferTurn({ data, width: size, height: size } as ImageData, probabilities({ 46: 'q' }))).toBe('w');
 });
+
+it('overrides a previous orientation when nearly every pawn would be far from home', () => {
+  const start: Record<number, PieceCode> = {};
+  'rnbqkbnr'.split('').forEach((p, i) => { start[i] = p as PieceCode; start[56 + i] = p.toUpperCase() as PieceCode; });
+  for (let i = 8; i < 16; i++) start[i] = 'p';
+  for (let i = 48; i < 56; i++) start[i] = 'P';
+  expect(inferOrientation(probabilities(start), undefined, true)).toBe(false);
+  expect(inferOrientation(probabilities(start), undefined, false)).toBe(false);
+});
+
+it('keeps the previous orientation in an endgame with a few advanced pawns', () => {
+  // Display order, not flipped: white pawns on b7 and c6 (rows 1–2), black pawn on g2 (row 6).
+  const endgame: Record<number, PieceCode> = { 4: 'k', 9: 'P', 18: 'P', 54: 'p', 60: 'K' };
+  expect(inferOrientation(probabilities(endgame), undefined, false)).toBe(false);
+});
