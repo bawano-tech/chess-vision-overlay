@@ -48,6 +48,12 @@ export interface TrackedGame {
   moves: TrackedMove[];
   /** True when the board is shown from Black's side in the video. */
   flipped: boolean;
+  /**
+   * Set when this "game" is an analysis line played on screen from a position of an
+   * earlier game (commentators trying moves, then going back). The line starts after
+   * `ply` of game `gameId`. The panel shows it as a side line, not a new game.
+   */
+  parent?: { gameId: string; ply: number };
 }
 
 export type VisionState =

@@ -100,7 +100,7 @@ export default defineConfig(async ({ mode }) => {
     resolve: { conditions: ['onnxruntime-web-use-extern-wasm', 'module', 'browser', 'development|production'] },
     worker: { format: 'es' },
     build: {
-      outDir: 'dist',
+      outDir: process.env.CBV_BENCH_DIST ?? 'dist',
       emptyOutDir: true,
       target: 'es2022',
       rollupOptions: { input: { vision: 'src/vision/frame.html' } },
