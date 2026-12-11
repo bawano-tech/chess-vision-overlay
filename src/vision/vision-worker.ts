@@ -5,7 +5,7 @@ import { OnnxSquareClassifier, type IncrementalSquareClassifier } from './classi
 import { rgbaToGray } from './fenshot-tiles';
 import type { FrameContext, FrameSample, WorkerSnapshot } from './frame-messages';
 import { GameTracker } from './game-tracker';
-import { inferOrientation, inferTurn } from './orientation';
+import { inferMoveHighlights, inferOrientation, turnAfterHighlights } from './orientation';
 
 const surface = new OffscreenCanvas(1, 1);
 const drawing = surface.getContext('2d', { willReadFrequently: true })!;
@@ -15,6 +15,7 @@ let tracker = new GameTracker();
 let context: FrameContext = { epoch: 0, videoId: '', videoTime: 0, playback: 'idle' };
 let flipOverride: boolean | null = null;
 let flipped: boolean | undefined;
+let readOrientation = true;
 let uncertain = false;
 let classifier: Promise<IncrementalSquareClassifier> | undefined;
 let retryFull = false;
@@ -53,7 +54,7 @@ function send(changed = false): void {
   const message: WorkerSnapshot = {
     epoch: context.epoch,
     burst: moving,
-    still: !uncertain && performance.now() - lastChange >= 2000,
+    still: !uncertain && performance.now() - lastChange >= 10000,
     changed: changed || state !== lastReportedState,
     snapshot: {
       type: 'cbv:vision-snapshot', videoId: context.videoId, videoTime: context.videoTime,
@@ -82,6 +83,7 @@ function update(next: FrameContext): void {
   }
   if (newVideo || next.reset) {
     finder.reset();
+    readOrientation = true;
     stableProbabilities = undefined;
     retryFull = false;
     gate.reset();
@@ -151,7 +153,10 @@ async function analyze(sample: FrameSample): Promise<void> {
   context.videoTime = sample.videoTime;
   const rect = found && finder.localRect(gray, sample.captureRect);
   if (!rect || sample.mode === 'search') {
-    if (rect) void classifierForBoard().catch(() => {});
+    if (rect) {
+      readOrientation = true;
+      void classifierForBoard().catch(() => {});
+    }
     // The following, higher-resolution crop refines the rectangle before
     // opening the change gate. All subsequent thumbnails use the same scale.
     stableProbabilities = undefined;
@@ -164,13 +169,13 @@ async function analyze(sample: FrameSample): Promise<void> {
   }
 
   const decision = gate.sample(gray, rect, sample.videoTime);
-  if (moving && decision.moving && tracker.current) uncertain = true;
   moving = decision.moving;
   if (moving) {
     lastChange = performance.now();
     firstChangeAt ??= sample.sentAt;
   }
-  if (!decision.classify) {
+  const early = !decision.classify && decision.tryMove && !!tracker.current && !seekingPosition;
+  if (!decision.classify && !early) {
     if (!decision.moving) {
       firstChangeAt = undefined;
       if (stableProbabilities && !pendingSeek) {
@@ -188,29 +193,50 @@ async function analyze(sample: FrameSample): Promise<void> {
   const crop = drawing.getImageData(Math.round(rect.x), Math.round(rect.y),
     Math.round(rect.x + rect.width) - Math.round(rect.x), Math.round(rect.y + rect.height) - Math.round(rect.y));
   const classifyAt = performance.now();
-  const probabilities = await (reader.classifyChanged && !retryFull ?
-    reader.classifyChanged(crop, decision.squares, stableProbabilities) : reader.classify(crop));
-  measure(timings.classify, performance.now() - classifyAt);
+  const incremental = !!reader.classifyChanged && !!stableProbabilities && !retryFull;
+  let probabilities = await (incremental ?
+    reader.classifyChanged!(crop, decision.squares, stableProbabilities) : reader.classify(crop));
   if (sample.epoch !== context.epoch) return;
-  const readCoordinates = flipOverride === null && (flipped === undefined || uncertain || pendingSeek);
-  const board: GrayImage | undefined = readCoordinates ? rgbaToGray(crop.data, crop.width, crop.height) : undefined;
-  const orientation = flipOverride ?? inferOrientation(probabilities, board, flipped, crop);
-  if (pendingSeek || (flipped !== undefined && flipped !== orientation)) tracker.seek();
-  pendingSeek = false;
   const previous = tracker.current;
-  const turn = tracker.games.length === 0 || uncertain ? inferTurn(crop, probabilities) : undefined;
-  const accepted = tracker.read(probabilities, decision.firstSeen, orientation, turn);
-  uncertain = !accepted;
-  retryFull = !accepted;
-  if (accepted) {
-    seekingPosition = false;
-    gate.accept();
-    stableProbabilities = probabilities;
-    flipped = orientation;
-    if (previous !== tracker.current && firstChangeAt !== undefined) {
-      measure(timings.latency, performance.timeOrigin + performance.now() - firstChangeAt);
+  let orientation = flipped;
+  const firstSeen = Math.max(decision.firstSeen, sample.videoTime - 0.6);
+  const read = (transitionOnly: boolean) => {
+    const board: GrayImage | undefined = flipOverride === null && readOrientation
+      ? rgbaToGray(crop.data, crop.width, crop.height) : undefined;
+    orientation = flipOverride ?? inferOrientation(probabilities, board, readOrientation ? undefined : flipped, crop);
+    if (pendingSeek || (!seekingPosition && flipped !== undefined && flipped !== orientation)) {
+      tracker.seek();
+      seekingPosition = true;
     }
-    firstChangeAt = undefined;
+    pendingSeek = false;
+    const highlights = inferMoveHighlights(crop, probabilities);
+    return tracker.read(probabilities, firstSeen, orientation, turnAfterHighlights(highlights), {
+      highlights, transitionOnly, movingSquares: early ? decision.movingSquares : [],
+    });
+  };
+  let accepted = read(early || incremental);
+  if (!accepted && incremental && !early) {
+    // A changed source or destination can be missed by the thumbnail gate.
+    // Retry the whole board while this settled image is available.
+    probabilities = await reader.classify(crop);
+    if (sample.epoch !== context.epoch) return;
+    accepted = read(false);
+  }
+  measure(timings.classify, performance.now() - classifyAt);
+  if (!early || previous !== tracker.current) {
+    uncertain = !accepted;
+    retryFull = !accepted;
+    if (accepted) {
+      seekingPosition = false;
+      readOrientation = false;
+      gate.accept();
+      stableProbabilities = probabilities;
+      flipped = orientation;
+      if (previous !== tracker.current && firstChangeAt !== undefined) {
+        measure(timings.latency, performance.timeOrigin + performance.now() - firstChangeAt);
+      }
+      firstChangeAt = undefined;
+    }
   }
   send(previous !== tracker.current || before !== finder.rect);
 }

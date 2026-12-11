@@ -1,6 +1,8 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { Chess } from 'chess.js';
+import type { TrackedGame, VisionSnapshot } from '../src/shared/contracts';
 
 const artifacts = resolve(process.env.CBV_PANEL_ARTIFACTS ?? '.panel-artifacts/playwright');
 const screenshotDirectory = process.env.CBV_PANEL_SCREENSHOTS;
@@ -166,6 +168,60 @@ test('replays a new game with its orientation and keeps growing during explorati
   await expect(page.locator('#video-list [aria-current]')).toHaveCount(1);
   await page.setViewportSize({ width: 600, height: 1050 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(600);
+  expect(errors).toEqual([]);
+});
+
+test('shows tracked analysis lines under their branch moves and follows returns to the main game', async () => {
+  await launch();
+  await context.route('https://www.youtube.com/**', route =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Fixture video</title>' }));
+  const video = await context.newPage();
+  await video.goto('https://www.youtube.com/watch?v=side-lines');
+  const { page, errors } = await panel(360);
+  await video.bringToFront();
+  await expect(page.locator('#vision-status')).toHaveText(/^Waiting for (?:video tracking|a video)$/);
+
+  function game(id: string, startFen: string, startVideoTime: number, sans: string[]): TrackedGame {
+    const board = new Chess(startFen);
+    return {
+      id, startFen, startVideoTime, flipped: false,
+      moves: sans.map((san, index) => {
+        const move = board.move(san);
+        return { san: move.san, uci: move.lan, fenAfter: move.after, videoTime: startVideoTime + index + 1 };
+      }),
+    };
+  }
+  const main = game('main', new Chess().fen(), 0, ['e4', 'e5', 'Nf3']);
+  const line = {
+    ...game('line', main.moves[0].fenAfter, 10, ['c5', 'Nf3']),
+    parent: { gameId: main.id, ply: 1 },
+  };
+  const games = page.getByLabel('Video game');
+  const list = page.locator('#video-list');
+  const worker = context.serviceWorkers()[0];
+  const emit = (current: NonNullable<VisionSnapshot['current']>) => worker.evaluate(async ({ current, games }) => {
+    const [active] = await chrome.tabs.query({ active: true, url: 'https://www.youtube.com/*' });
+    const snapshot: VisionSnapshot = {
+      type: 'cbv:vision-snapshot', tabId: active.id!, videoId: 'side-lines', games, current,
+      state: 'paused', boardRect: null, videoTime: 50,
+      perf: { boardMs: 1, classifyMs: 2, latencyMs: 100, pageMsPerSample: 1, samplesPerSecond: 4 },
+    };
+    await chrome.runtime.sendMessage(snapshot).catch(() => undefined);
+  }, { current, games: [main, line] });
+
+  await emit({ gameId: line.id, ply: 1 });
+  await expect(list.getByText('Line after 1. e4', { exact: true })).toBeVisible();
+  await expect(games.locator('option')).toHaveText(['Game 1']);
+  await expect(games).toHaveValue(main.id);
+  await expect(list.locator('[aria-current]')).toHaveText('1…c5');
+  const moves = await list.getByRole('button').allTextContents();
+  expect(moves).toEqual(['Start', 'e4', '1…c5', '2. Nf3', 'e5', 'Nf3']);
+
+  await emit({ gameId: main.id, ply: 3 });
+  await expect(list.locator('[aria-current]')).toHaveText('Nf3');
+  await list.getByRole('button', { name: '1…c5', exact: true }).evaluate(button =>
+    (button as HTMLButtonElement).click());
+  await expect(list.locator('[aria-current]')).toHaveText('1…c5');
   expect(errors).toEqual([]);
 });
 

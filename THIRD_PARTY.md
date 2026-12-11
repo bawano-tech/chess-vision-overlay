@@ -110,3 +110,13 @@ The five bench sets marked `test` are evaluation-only for this project.
 | ONNX Runtime (Python quantizer) | 1.24.1, training tools only | MIT | [Source](https://github.com/microsoft/onnxruntime/tree/v1.24.1) |
 | FlatBuffers (Python) | 25.2.10, training tools only | Apache-2.0 | [Source](https://github.com/google/flatbuffers/tree/v25.2.10) |
 | packaging | 25.0, training tools only | Apache-2.0 OR BSD-2-Clause | [Source](https://github.com/pypa/packaging/tree/25.0) |
+
+## Recording replay
+
+| Component | Version | Licence | Source |
+| --- | --- | --- | --- |
+| pngjs (test and offline replay only) | 7.0.0 | MIT | [pngjs source](https://github.com/pngjs/pngjs/tree/v7.0.0) |
+
+The replay fixtures contain numerical classifier output and chess position
+labels from the supplied recordings. The recorded video frames and board crops
+remain outside the repository.

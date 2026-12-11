@@ -45,6 +45,18 @@ export class PanelSession {
     return this.snapshot?.games.find(game => game.id === this.selectedGame);
   }
 
+  get mainGame(): TrackedGame | undefined {
+    let game = this.game;
+    const visited = new Set<string>();
+    while (game?.parent) {
+      if (visited.has(game.id)) return undefined;
+      visited.add(game.id);
+      const { gameId } = game.parent;
+      game = this.snapshot?.games.find(candidate => candidate.id === gameId);
+    }
+    return game;
+  }
+
   get variationRoot(): PositionNode | null {
     let root = this.node;
     while (root?.parent) root = root.parent;

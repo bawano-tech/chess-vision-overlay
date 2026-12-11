@@ -1,4 +1,4 @@
-import { Chess, DEFAULT_POSITION, type Color, type Move } from 'chess.js';
+import { Chess, DEFAULT_POSITION, type Color, type Move, type Square } from 'chess.js';
 import { PIECE_CLASSES, type PieceCode, type TrackedGame, type VisionSnapshot } from '../shared/contracts';
 
 const CLASSES = PIECE_CLASSES.length;
@@ -58,9 +58,26 @@ function initialFen(placement: string, turn: Color, inferRights = false): string
 interface Candidate {
   line: Move[];
   score: number;
-  tiles: number[];
   startFen: string;
 }
+
+export interface MoveHighlight {
+  // Indices in display order, so the same observation works on flipped boards.
+  from: number;
+  to: number;
+  piece: PieceCode;
+}
+
+interface ReadingOptions {
+  highlights?: readonly MoveHighlight[];
+  movingSquares?: readonly number[];
+  transitionOnly?: boolean;
+}
+
+const squareIndex = (square: string) => (8 - Number(square[1])) * 8 + square.charCodeAt(0) - 97;
+const squareName = (index: number): Square => `${String.fromCharCode(97 + (index & 7))}${8 - (index >> 3)}` as Square;
+const opposite = (turn: Color): Color => turn === 'w' ? 'b' : 'w';
+const fenTurn = (fen: string): Color => fen.split(' ')[1] as Color;
 
 export class GameTracker {
   readonly games: TrackedGame[] = [];
@@ -78,7 +95,8 @@ export class GameTracker {
     return this.games.find(({ id }) => id === this.current?.gameId);
   }
 
-  read(probabilities: Float32Array, time: number, flipped = false, turnHint?: Color): boolean {
+  read(probabilities: Float32Array, time: number, flipped = false, turnHint?: Color, options: ReadingOptions = {}): boolean {
+    const { highlights = [], movingSquares = [], transitionOnly = false } = options;
     const evidence = new Float32Array(64 * CLASSES);
     const top: number[] = [];
     let confident = 0;
@@ -96,130 +114,232 @@ export class GameTracker {
       }
     }
 
-    const score = (tiles: number[]): number => tiles.reduce((sum, tile, i) => sum + evidence[i * CLASSES + tile], 0);
-    const fits = (tiles: number[]): boolean => difference(tiles, top) <= 5 && score(tiles) >= -10;
+    const at = (square: number, tile: number) => evidence[square * CLASSES + tile];
+    const score = (tiles: number[]) => tiles.reduce((sum, tile, i) => sum + at(i, tile), 0);
+    const matchesHighlight = (uci: string) => highlights.some(highlight =>
+      squareIndex(uci.slice(0, 2)) === (flipped ? 63 - highlight.from : highlight.from) &&
+      squareIndex(uci.slice(2, 4)) === (flipped ? 63 - highlight.to : highlight.to));
+    const unsettled = movingSquares.map(square => flipped ? 63 - square : square);
     const placement = placementOf(top);
     const game = this.game;
     const ply = this.current?.ply ?? 0;
-    const previous = game ? (game.moves[ply - 1]?.fenAfter ?? game.startFen) : undefined;
+    const previousMove = game?.moves[ply - 1];
+    const previous = previousMove?.fenAfter ?? game?.startFen;
+    // A held piece can be drawn on a legal destination before it is played.
+    // The last committed move is still one of the highlighted pairs.
+    const holding = !!previousMove && matchesHighlight(previousMove.uci);
 
-    if (this.seeking && this.restore(placement, time, flipped)) return true;
+    if (this.seeking && this.restore(placement, time, flipped, turnHint)) return true;
+
+    const explain = (fen: string, unknownTurn: boolean, allowPair = true): Candidate | undefined => {
+      const before = classes(fen);
+      const changed = difference(before, top);
+      if (confident < 54 || changed < 2 || changed > 12) return;
+      const noChange = score(before);
+      const positions = [fen];
+      if (unknownTurn) {
+        const alternative = initialFen(fen.split(' ')[0], opposite(fenTurn(fen)), true);
+        if (alternative) positions.push(alternative);
+      }
+
+      // Each accepted transition has to explain the reliable changes and
+      // improve the evidence on every square it changes. Uncertain top classes
+      // elsewhere may be ignored, for example when a cursor overlaps a piece.
+      const supported = (i: number, tile: number) => at(i, tile) - at(i, before[i]) >= 0.45;
+      const fits = (tiles: number[]) => tiles.every((tile, i) => {
+        if (tile === before[i]) return at(i, tile) >= -1.6;
+        return supported(i, tile);
+      });
+      const choose = (candidates: Candidate[]): Candidate | undefined => {
+        const [best, second] = candidates.sort((a, b) => b.score - a.score);
+        if (!best || (second && best.score - second.score < 1.5)) return;
+        return best;
+      };
+      const fromSquares = before.flatMap((tile, index) =>
+        tile !== 0 && supported(index, 0) ? [squareName(index)] : []);
+      const first = positions.flatMap(startFen => {
+        const board = new Chess(startFen);
+        return fromSquares.flatMap(square => board.moves({ square, verbose: true }).map(move => ({
+          move, startFen, tiles: classes(move.after),
+        })));
+      });
+      const makeCandidate = (line: Move[], startFen: string, tiles: number[]): Candidate[] => {
+        if (!fits(tiles)) return [];
+        const likelihood = score(tiles);
+        if (likelihood < -10 || likelihood < noChange + 3.5) return [];
+        const last = line.at(-1)!;
+        const confirmed = matchesHighlight(last.lan);
+        if (!confirmed && ((holding && fen === previous) || unsettled.some(i => before[i] !== tiles[i]))) return [];
+        const hintBonus = Number(fenTurn(last.after) === turnHint) * 2 + Number(confirmed) * 3;
+        return [{ line, startFen, score: likelihood + hintBonus }];
+      };
+      const single = choose(first.flatMap(({ move, startFen, tiles }) => makeCandidate([move], startFen, tiles)));
+      if (single || !allowPair || changed < 3 || noChange >= -10) return single;
+
+      const replies: Candidate[] = [];
+      for (const { move, startFen, tiles } of first) {
+        const destination = squareIndex(move.to);
+        // The reply can replace the first mover on its destination. Other false
+        // changes made by the first ply cannot be undone by the opposite side.
+        if (tiles.some((tile, i) => tile !== before[i] && i !== destination && !supported(i, tile))) continue;
+        const replyBoard = new Chess(move.after);
+        for (const square of fromSquares) {
+          for (const reply of replyBoard.moves({ square, verbose: true })) {
+            const after = classes(reply.after);
+            if (after[squareIndex(move.from)] === before[squareIndex(move.from)] ||
+                after[squareIndex(reply.from)] === before[squareIndex(reply.from)]) continue;
+            replies.push(...makeCandidate([move, reply], startFen, after));
+          }
+        }
+      }
+      return choose(replies);
+    };
 
     if (previous && game) {
       const before = classes(previous);
-      const noChange = score(before);
       const changed = difference(before, top);
-      if (changed === 0) {
+      if (confident >= 54 && changed === 0) {
+        if (turnHint && ply === 0 && this.turnUnknown.has(game.id)) {
+          game.startFen = initialFen(placement, turnHint, true) ?? game.startFen;
+          if (game.startFen !== previous) this.land(game, ply, flipped);
+        }
         this.pending = null;
         this.seeking = false;
         game.flipped = flipped;
         return true;
       }
-      const positions = [previous];
-      if (ply === 0 && this.turnUnknown.has(game.id)) {
-        const opposite = previous.split(' ')[1] === 'w' ? 'b' : 'w';
-        const fen = initialFen(previous.split(' ')[0], opposite, true);
-        if (fen) positions.push(fen);
-      }
 
-      if (confident >= 54 && changed >= 2 && changed <= 12) {
-        const first: Candidate[] = positions.flatMap((fen) => new Chess(fen).moves({ verbose: true }).map((move) => {
-          const tiles = classes(move.after);
-          return { line: [move], score: score(tiles), tiles, startFen: fen };
-        }));
-        const choose = (candidates: Candidate[], margin: number): Candidate | undefined => {
-          const [best, second] = candidates.sort((a, b) => b.score - a.score);
-          if (!best || !fits(best.tiles) || best.score < noChange + 3.5) return;
-          if (second && best.score - second.score < margin) return;
-          const changedTiles = best.tiles.filter((tile, i) => tile !== before[i] &&
-            evidence[i * CLASSES + tile] >= evidence[i * CLASSES + before[i]] + 0.5).length;
-          return changedTiles >= 2 ? best : undefined;
-        };
-        let best = choose(first, 1.5);
-        if (!best && changed >= 3 && noChange < -10) {
-          const replies: Candidate[] = [];
-          // A missed reply can remove the first mover, so keep several plausible first plies.
-          for (const candidate of first.slice(0, 12)) {
-            if (candidate.score < noChange - 8) break;
-            for (const reply of new Chess(candidate.line[0].after).moves({ verbose: true })) {
-              const tiles = classes(reply.after);
-              const likelihood = score(tiles);
-              if (likelihood >= noChange + 5 && fits(tiles)) {
-                replies.push({ line: [...candidate.line, reply], score: likelihood, tiles, startFen: candidate.startFen });
-              }
-            }
-          }
-          best = choose(replies, 1.5);
-        }
-        if (best) {
-          if (ply === 0 && game.moves.length === 0) game.startFen = best.startFen;
-          let next = ply;
-          let destination = game;
-          for (const move of best.line) {
-            if (destination.moves[next] && destination.moves[next].uci !== move.lan) {
-              // Preserve the previously seen line when a video branches after a rewind.
-              destination = this.start(move.before, time, flipped, false);
-              next = 0;
-            }
-            if (!destination.moves[next]) {
-              destination.moves.push({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: time });
-            }
-            next++;
-          }
-          destination.flipped = flipped;
-          this.turnUnknown.delete(game.id);
-          this.current = { gameId: destination.id, ply: next };
-          this.pending = null;
-          this.seeking = false;
-          return true;
-        }
+      // The unambiguous standard reset may start a new game during playback.
+      // An explicit seek still restores the original starting position.
+      const canRestore = (placement !== START || !!game.parent || this.seeking) &&
+        unsettled.every(i => before[i] === top[i]);
+      if (canRestore && game.parent && this.restore(placement, time, flipped, turnHint, true)) return true;
+      const unknownTurn = ply === 0 && this.turnUnknown.has(game.id);
+      if (!this.seeking) {
+        const single = explain(previous, unknownTurn, false);
+        if (single) return this.advance(game, ply, single, time, flipped);
       }
-      const supportsUnchanged = fits(before) && before.every((tile, i) => evidence[i * CLASSES + tile] >= -3);
-      if (!this.seeking && supportsUnchanged) {
+      if (canRestore && this.restore(placement, time, flipped, turnHint)) return true;
+      const explanation = explain(previous, unknownTurn);
+      if (explanation) return this.advance(game, ply, explanation, time, flipped);
+      if (!this.seeking && confident >= 54 && score(before) >= -10 && before.every((tile, i) => at(i, tile) >= -1.6)) {
         this.pending = null;
         return true;
       }
-      if (!this.seeking && changed < MIN_JUMP_SQUARES && placement !== START) return false;
-      if (this.restore(placement, time, flipped, true)) return true;
+
+      if (transitionOnly || (holding && !this.seeking)) return false;
+      if (canRestore && confident >= 60) {
+        const branch = this.explainFromHistory(top, explain);
+        if (branch) return this.advance(branch.game, branch.ply, branch.candidate, time, flipped);
+      }
+      if (!this.seeking && changed < MIN_JUMP_SQUARES && placement !== START && game.moves.length > 0) return false;
     }
 
-    if (confident < 62) return false;
-    const firstTurn = turnHint ?? 'w';
+    if (transitionOnly || confident < 62) return false;
+    const guessedTurn = turnHint ?? 'w';
     const fen = placement === START ? DEFAULT_POSITION :
-      initialFen(placement, firstTurn, true) ?? initialFen(placement, firstTurn === 'w' ? 'b' : 'w', true);
+      initialFen(placement, guessedTurn, true) ?? initialFen(placement, opposite(guessedTurn), true);
     if (!fen) return false;
     if (previous && this.pending?.placement !== placement) {
       this.pending = { placement, time };
       return false;
     }
-    this.start(fen, this.pending?.time ?? time, flipped, placement !== START);
+    const unknown = placement !== START &&
+      !!initialFen(placement, opposite(fenTurn(fen)), true);
+    if (!this.seeking && game && previous && !game.parent && game.moves.length === 0 &&
+        placement !== START && previous.split(' ')[0] !== START && difference(classes(previous), top) < MIN_JUMP_SQUARES) {
+      // The first observation may show a held or premoved piece. A clean,
+      // repeated board can replace this provisional start before any move.
+      game.startFen = fen;
+      game.startVideoTime = this.pending?.time ?? time;
+      game.flipped = flipped;
+      if (unknown) this.turnUnknown.add(game.id);
+      else this.turnUnknown.delete(game.id);
+    } else {
+      this.start(fen, this.pending?.time ?? time, flipped, unknown);
+    }
     this.pending = null;
     this.seeking = false;
     return true;
   }
 
-  private restore(placement: string, time: number, flipped: boolean, nearOnly = false): boolean {
-    let best: { game: TrackedGame; ply: number; distance: number } | undefined;
+  private advance(game: TrackedGame, ply: number, candidate: Candidate, time: number, flipped: boolean): true {
+    if (ply === 0 && game.moves.length === 0) game.startFen = candidate.startFen;
+    this.turnUnknown.delete(game.id);
+    let next = ply;
+    let destination = game;
+    for (const move of candidate.line) {
+      if (destination.moves[next] && destination.moves[next].uci !== move.lan) {
+        const parent = { gameId: destination.id, ply: next };
+        destination = this.games.find(line => line.parent?.gameId === parent.gameId &&
+          line.parent.ply === parent.ply && line.moves[0]?.uci === move.lan) ??
+          this.start(move.before, time, flipped, false, parent);
+        next = 0;
+      }
+      if (!destination.moves[next]) {
+        destination.moves.push({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: time });
+      }
+      next++;
+    }
+    this.land(destination, next, flipped);
+    return true;
+  }
+
+  private explainFromHistory(top: number[], explain: (fen: string, unknown: boolean, allowPair: boolean) => Candidate | undefined) {
+    const game = this.game;
+    // A cut between related analysis positions can skip the rewind frame.
+    // Compare tight one-move neighbors of the current game's existing line.
+    const rootId = game?.parent?.gameId ?? game?.id;
+    const options: { game: TrackedGame; ply: number; candidate: Candidate }[] = [];
+    for (const section of this.games) {
+      if (section.id !== rootId && section.parent?.gameId !== rootId) continue;
+      for (let ply = 0; ply <= section.moves.length; ply++) {
+        if (section === game && ply === this.current?.ply) continue;
+        const fen = section.moves[ply - 1]?.fenAfter ?? section.startFen;
+        if (difference(classes(fen), top) > 4) continue;
+        const candidate = explain(fen, ply === 0 && this.turnUnknown.has(section.id), false);
+        if (candidate) options.push({ game: section, ply, candidate });
+      }
+    }
+    options.sort((a, b) => b.candidate.score - a.candidate.score || Number(!!a.game.parent) - Number(!!b.game.parent));
+    const [best, second] = options;
+    return best && (!second || best.candidate.score - second.candidate.score >= 1.5 ||
+      best.candidate.line[0].lan === second.candidate.line[0].lan) ? best : undefined;
+  }
+
+  private restore(placement: string, time: number, flipped: boolean, turnHint?: Color, mainTipOnly = false): boolean {
+    const matches: { game: TrackedGame; ply: number; turn: Color; distance: number }[] = [];
     for (const game of this.games) {
-      for (let ply = 0; ply <= game.moves.length; ply++) {
+      if (mainTipOnly && game.parent) continue;
+      for (let ply = mainTipOnly ? game.moves.length : 0; ply <= game.moves.length; ply++) {
         const move = game.moves[ply - 1];
         const fen = move?.fenAfter ?? game.startFen;
         if (fen.split(' ')[0] !== placement) continue;
-        const distance = Math.abs(time - (move?.videoTime ?? game.startVideoTime));
-        if (nearOnly && distance > 2) continue;
-        if (!best || distance < best.distance) best = { game, ply, distance };
+        matches.push({ game, ply, turn: fenTurn(fen), distance: Math.abs(time - (move?.videoTime ?? game.startVideoTime)) });
       }
     }
+    matches.sort((a, b) =>
+      Number(b.turn === turnHint) - Number(a.turn === turnHint) ||
+      Number(!b.game.parent && b.ply === b.game.moves.length) - Number(!a.game.parent && a.ply === a.game.moves.length) ||
+      Number(!!a.game.parent) - Number(!!b.game.parent) || a.distance - b.distance);
+    const best = matches[0];
     if (!best) return false;
-    best.game.flipped = flipped;
-    this.current = { gameId: best.game.id, ply: best.ply };
-    this.pending = null;
-    this.seeking = false;
+    this.land(best.game, best.ply, flipped);
     return true;
   }
 
-  private start(fen: string, time: number, flipped: boolean, turnUnknown: boolean): TrackedGame {
-    const game = { id: String(this.games.length + 1), startFen: fen, startVideoTime: time, flipped, moves: [] };
+  private land(game: TrackedGame, ply: number, flipped: boolean): void {
+    game.flipped = flipped;
+    this.current = { gameId: game.id, ply };
+    this.pending = null;
+    this.seeking = false;
+  }
+
+  private start(fen: string, time: number, flipped: boolean, turnUnknown: boolean, parent?: TrackedGame['parent']): TrackedGame {
+    const game: TrackedGame = {
+      id: String(this.games.length + 1), startFen: fen, startVideoTime: time, flipped, moves: [],
+      ...(parent ? { parent } : {}),
+    };
     this.games.push(game);
     this.current = { gameId: game.id, ply: 0 };
     if (turnUnknown) this.turnUnknown.add(game.id);

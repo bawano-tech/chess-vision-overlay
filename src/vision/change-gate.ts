@@ -74,16 +74,24 @@ export class ChangeGate {
     this.firstSeen = null;
   }
 
-  sample(image: GrayImage, rect: VideoRect, time: number): { classify: boolean; moving: boolean; firstSeen: number; squares: number[] } {
+  sample(image: GrayImage, rect: VideoRect, time: number): { classify: boolean; tryMove: boolean; moving: boolean; firstSeen: number; squares: number[]; movingSquares: number[] } {
     const current = thumbnails(image, rect);
     const stable = this.stable;
     const previous = this.previous;
     const squares = stable ? ALL_SQUARES.filter((tile) => tileChanged(current, stable, tile, 210)) : ALL_SQUARES;
     const differs = squares.length > 0;
-    const still = !!previous && !ALL_SQUARES.some((tile) => tileChanged(current, previous, tile, 155));
+    const movingSquares = previous ? ALL_SQUARES.filter(tile => tileChanged(current, previous, tile, 155)) : ALL_SQUARES;
+    const still = movingSquares.length === 0;
     this.previous = current;
     if (!differs) this.firstSeen = null;
     else this.firstSeen ??= time;
-    return { classify: differs && still, moving: differs && !still, firstSeen: this.firstSeen ?? time, squares };
+    return {
+      classify: differs && still,
+      tryMove: !!stable && !still && squares.length >= 2,
+      moving: differs && !still,
+      firstSeen: this.firstSeen ?? time,
+      squares,
+      movingSquares,
+    };
   }
 }
