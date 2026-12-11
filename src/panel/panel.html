@@ -1,133 +1,114 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="system">
 <head>
   <meta charset="UTF-8">
-  <title>Chess Vision Overlay</title>
-  <link rel="stylesheet" href="panel.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Board Vision</title>
 </head>
 <body>
-  <main id="app">
-    <section id="top-row">
-      <div id="board-shell">
-        <div id="board"></div>
-      </div>
-      <aside id="eval-column">
-        <div id="eval-bar" aria-label="Evaluation bar">
-          <div id="eval-black"></div>
-          <div id="eval-white"></div>
-          <div id="eval-marker"></div>
-        </div>
-        <div id="eval-score">0.0</div>
-      </aside>
-    </section>
-
-    <section id="engine-panel">
-      <div class="section-title">Engine Lines</div>
-      <div id="engine-lines">Waiting for vision updates...</div>
-    </section>
-
-    <section id="performance-panel" class="hidden">
-      <button id="performance-toggle" class="section-toggle" type="button" aria-expanded="true">
-        <span class="section-title">Performance</span>
-        <span id="performance-chevron" aria-hidden="true">▾</span>
+  <main>
+    <header class="masthead">
+      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h3v3h4V4h3v5l-2 2 1 5 2 2v2H6v-2l2-2 1-5-2-2Z"/><path d="M9 11h6m-7 5h8"/></svg>
+      <h1>Chess Board Vision</h1>
+      <button class="icon" id="flip" type="button" aria-label="Flip board" title="Flip board" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>
       </button>
-      <div id="performance-content">
-        <div class="perf-row">
-          <span class="perf-label">Frames/sec</span>
-          <span id="perf-fps" class="perf-value">0.0</span>
-        </div>
-        <div class="perf-row">
-          <span class="perf-label">Inference</span>
-          <span id="perf-inference" class="perf-value">0 ms</span>
-        </div>
-        <div class="perf-row">
-          <span class="perf-label">Stockfish</span>
-          <span id="perf-engine" class="perf-value">0 ms</span>
-        </div>
-      </div>
-    </section>
+      <button class="icon" id="settings-toggle" type="button" aria-label="Settings" title="Settings" aria-controls="settings" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+      </button>
+    </header>
 
-    <section id="history-panel">
-      <div class="section-title">Move History</div>
-      <div id="move-history"></div>
-    </section>
-
-    <section id="controls">
-      <button id="sync-toggle">Pause Sync</button>
-      <button id="auto-toggle">Auto-Advance: On</button>
-      <button id="next-update">Apply Latest</button>
-      <button id="flip-board">Flip</button>
-      <button id="clear-notes">Clear Notes</button>
-      <button id="open-settings">Settings</button>
-    </section>
-
-    <section id="settings-panel" class="hidden">
-      <div class="section-title">Settings</div>
-
-      <div class="settings-section">
-        <div class="settings-subtitle">Analysis</div>
-        <label class="setting-row" for="setting-scan-frequency">
-          <span>Scan Frequency: <strong id="setting-scan-frequency-value">1.5s</strong></span>
-          <input id="setting-scan-frequency" type="range" min="0.5" max="3" step="0.1" value="1.5">
-        </label>
-
-        <label class="setting-row" for="setting-engine-depth">
-          <span>Engine Depth: <strong id="setting-engine-depth-value">20</strong></span>
-          <input id="setting-engine-depth" type="range" min="10" max="24" step="1" value="20">
-        </label>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-subtitle">Board</div>
-        <label class="setting-row" for="setting-board-theme">
-          <span>Board Theme</span>
-          <select id="setting-board-theme">
-            <option value="green">Green</option>
-            <option value="brown">Brown</option>
-            <option value="blue">Blue</option>
-            <option value="gray">Gray</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-subtitle">Display</div>
-        <label class="setting-toggle" for="setting-auto-sync">
-          <input id="setting-auto-sync" type="checkbox" checked>
-          <span>Auto-sync</span>
-        </label>
-
-        <label class="setting-toggle" for="setting-show-eval-bar">
-          <input id="setting-show-eval-bar" type="checkbox" checked>
-          <span>Show eval bar</span>
-        </label>
-
-        <label class="setting-toggle" for="setting-show-best-move">
-          <input id="setting-show-best-move" type="checkbox" checked>
-          <span>Show best move arrow</span>
-        </label>
-
-        <label class="setting-toggle" for="setting-theme">
-          <input id="setting-theme" type="checkbox" checked>
-          <span>Dark theme</span>
-        </label>
-
-        <label class="setting-toggle" for="setting-show-performance">
-          <input id="setting-show-performance" type="checkbox">
-          <span>Show performance stats</span>
-        </label>
-      </div>
-    </section>
-  </main>
-
-  <div id="new-game-prompt" class="hidden">
-    <p>New game detected. Start fresh tracking?</p>
-    <div class="prompt-actions">
-      <button id="accept-new-game">Start Tracking</button>
-      <button id="dismiss-new-game">Dismiss</button>
+    <div class="status-row">
+      <span class="status" id="vision-status" role="status">No YouTube video tab</span>
+      <span id="mode" class="mode" hidden></span>
     </div>
-  </div>
 
-  <script type="module" src="panel.ts"></script>
+    <form id="settings" class="settings" hidden>
+      <label>Theme <select name="uiTheme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+      <label>Board colours <select name="boardTheme"><option value="green">Green</option><option value="brown">Brown</option><option value="blue">Blue</option><option value="gray">Gray</option></select></label>
+      <label>Pieces <select name="pieceSet"><option value="cburnett">Burnett</option><option value="merida">Merida</option></select></label>
+      <label>Engine lines <select name="engineLines"><option>1</option><option>2</option><option>3</option></select></label>
+      <label>Engine threads <select name="engineThreads"><option value="0">Automatic</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label>Engine hash (MB) <input name="engineHash" type="number" min="16" max="256" step="1"></label>
+      <label class="checkbox"><input type="checkbox" name="showBestMoveArrow"> Engine arrows</label>
+      <label class="checkbox"><input type="checkbox" name="showEvalBar"> Evaluation bar</label>
+      <output role="status"></output>
+    </form>
+
+    <section class="empty" id="empty">
+      <div class="empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="34" height="34" rx="3"/><path d="M7 24h34M24 7v34m-16-1V25h15v15ZM25 8h15v15H25Z" fill="currentColor" fill-opacity=".12"/></svg>
+      </div>
+      <h2 id="empty-title">Open a YouTube chess video</h2>
+      <p id="empty-copy">The board and analysis will appear here when a position is detected.</p>
+    </section>
+
+    <div id="workspace" hidden>
+      <div class="analysis-summary">
+        <output id="evaluation" aria-label="White evaluation" aria-live="off">—</output>
+        <p id="best-line" title=""></p>
+        <span id="turn"></span>
+      </div>
+      <div class="board-row" id="board-row">
+        <div id="eval-bar" class="eval-bar" role="img" aria-label="Evaluation pending">
+          <div id="eval-white"></div>
+        </div>
+        <div class="board-shell">
+          <div id="board" tabindex="0" aria-label="Analysis board"></div>
+          <div class="promotion" id="promotion" role="group" aria-label="Promotion piece" hidden>
+            <button type="button" data-role="q" aria-label="Promote to queen">Queen</button>
+            <button type="button" data-role="r" aria-label="Promote to rook">Rook</button>
+            <button type="button" data-role="b" aria-label="Promote to bishop">Bishop</button>
+            <button type="button" data-role="n" aria-label="Promote to knight">Knight</button>
+          </div>
+        </div>
+      </div>
+      <nav class="board-actions" aria-label="Position navigation">
+        <button class="icon" type="button" id="previous" aria-label="Previous position" title="Previous position (Left arrow)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+        </button>
+        <button class="icon" type="button" id="next" aria-label="Next position" title="Next position (Right arrow)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="back" id="back" title="Back to video (B)" aria-keyshortcuts="B" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 0 4-4V6"/></svg>
+          Back to video
+        </button>
+      </nav>
+
+      <section class="section" aria-labelledby="engine-heading">
+        <div class="section-heading">
+          <h2 id="engine-heading">Engine lines</h2>
+          <span id="engine-stats"></span>
+        </div>
+        <p class="section-note" id="engine-note">Starting Stockfish</p>
+        <div id="lines"></div>
+      </section>
+      <section class="section" id="variations" aria-labelledby="variation-heading" hidden>
+        <div class="section-heading"><h2 id="variation-heading">Variations</h2></div>
+        <div id="variation-tree"></div>
+      </section>
+    </div>
+
+    <section class="section" id="video" aria-labelledby="video-heading" hidden>
+      <div class="section-heading">
+        <h2 id="video-heading">Video moves</h2>
+        <select id="games" aria-label="Video game"></select>
+      </div>
+      <div class="video-list" id="video-list"></div>
+    </section>
+
+    <details id="details" class="details">
+      <summary>Tracking details</summary>
+      <dl>
+        <div><dt>Samples</dt><dd id="samples">—</dd></div>
+        <div><dt>Vision latency</dt><dd id="latency">—</dd></div>
+        <div><dt>Cross-origin isolated</dt><dd id="isolation">—</dd></div>
+        <div><dt>Engine</dt><dd id="engine-version">—</dd></div>
+        <div><dt>Engine threads</dt><dd id="engine-threads">—</dd></div>
+      </dl>
+    </details>
+  </main>
+  <script type="module" src="./panel.ts"></script>
 </body>
 </html>

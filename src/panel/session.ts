@@ -36,6 +36,7 @@ export class PanelSession {
   snapshot: VisionSnapshot | null = null;
   exploring = false;
   node: PositionNode | null = null;
+  variationRevision = 0;
   private selectedGame: string | null = null;
   private roots = new Map<string, PositionNode>();
   private pendingSeek: { gameId: string; ply: number; until: number } | null = null;
@@ -51,10 +52,13 @@ export class PanelSession {
   }
 
   get variationRoots(): PositionNode[] {
-    return [...this.roots.values()].filter(node =>
-      node.gameId === this.selectedGame && node.children.length > 0 &&
-      (node.ply === 0 ? this.game?.startFen : this.game?.moves[node.ply - 1]?.fenAfter) === node.fen,
-    );
+    const pinnedRoot = this.exploring ? this.variationRoot : null;
+    const game = this.game;
+    return [...this.roots.values()].filter(node => {
+      if (node.gameId !== this.selectedGame || !node.children.length) return false;
+      const videoFen = node.ply === 0 ? game?.startFen : game?.moves[node.ply - 1]?.fenAfter;
+      return node === pinnedRoot || videoFen === node.fen;
+    });
   }
 
   receive(snapshot: VisionSnapshot): void {
@@ -78,6 +82,7 @@ export class PanelSession {
     this.exploring = false;
     this.pendingSeek = null;
     this.roots.clear();
+    this.variationRevision++;
   }
 
   backToVideo(): void {
@@ -123,8 +128,8 @@ export class PanelSession {
           ...next, parent, gameId: parent.gameId, ply: parent.ply + 1, children: [],
         };
         parent.children.push(child);
+        this.variationRevision++;
       }
-      parent.continuation = child;
       parent = child;
     }
     this.selectNode(parent);
@@ -136,7 +141,10 @@ export class PanelSession {
     this.selectedGame = node.gameId;
     this.node = node;
     for (let child = node; child.parent; child = child.parent) {
-      child.parent.continuation = child;
+      if (child.parent.continuation !== child) {
+        child.parent.continuation = child;
+        this.variationRevision++;
+      }
     }
   }
 

@@ -1,0 +1,13 @@
+/* Burnett piece rules come from chessground.cburnett.css. */
+[data-pieces="merida"] piece.white.pawn { background-image: url('./assets/merida/wP.svg'); }
+[data-pieces="merida"] piece.white.knight { background-image: url('./assets/merida/wN.svg'); }
+[data-pieces="merida"] piece.white.bishop { background-image: url('./assets/merida/wB.svg'); }
+[data-pieces="merida"] piece.white.rook { background-image: url('./assets/merida/wR.svg'); }
+[data-pieces="merida"] piece.white.queen { background-image: url('./assets/merida/wQ.svg'); }
+[data-pieces="merida"] piece.white.king { background-image: url('./assets/merida/wK.svg'); }
+[data-pieces="merida"] piece.black.pawn { background-image: url('./assets/merida/bP.svg'); }
+[data-pieces="merida"] piece.black.knight { background-image: url('./assets/merida/bN.svg'); }
+[data-pieces="merida"] piece.black.bishop { background-image: url('./assets/merida/bB.svg'); }
+[data-pieces="merida"] piece.black.rook { background-image: url('./assets/merida/bR.svg'); }
+[data-pieces="merida"] piece.black.queen { background-image: url('./assets/merida/bQ.svg'); }
+[data-pieces="merida"] piece.black.king { background-image: url('./assets/merida/bK.svg'); }

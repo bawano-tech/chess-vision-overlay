@@ -1,7 +1,18 @@
-// Background service worker
-// Manages extension lifecycle and side panel
-chrome.action.onClicked.addListener((tab) => {
-  if (tab.id) {
-    chrome.sidePanel.open({ tabId: tab.id });
-  }
+import type { SnapshotRequest, VideoCommand } from '../shared/contracts';
+
+void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.warn);
+
+const panelUrl = chrome.runtime.getURL('src/panel/panel.html');
+const commands = new Set([
+  'cbv:seek', 'cbv:play', 'cbv:pause', 'cbv:set-tracking', 'cbv:force-flip', 'cbv:rescan',
+  'cbv:request-snapshot',
+]);
+
+chrome.runtime.onMessage.addListener((message: VideoCommand | SnapshotRequest, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || sender.url?.split('?')[0] !== panelUrl ||
+      !commands.has(message?.type) || !Number.isInteger(message.tabId)) return;
+  // Extension frames also receive the original runtime broadcast directly.
+  // The relay reaches the top-frame content script, including snapshot bridges.
+  void chrome.tabs.sendMessage(message.tabId, message, { frameId: 0 }).then(respond, () => respond());
+  return true;
 });

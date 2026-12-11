@@ -1,192 +1,140 @@
-import stockfishWasmUrl from 'stockfish/src/stockfish-nnue-16-no-Worker.wasm?url';
+import { UciSearch, type EngineInfo } from './uci';
 
-export interface EvalLine {
-  multipv: number;
-  scoreCp: number | null;
-  mate: number | null;
-  depth: number;
-  pv: string[];
+interface EngineOptions { threads: number; hash: number; lines: number }
+export interface EngineStatus {
+  version: string;
+  threads: number;
+  isolated: boolean;
+  state: 'starting' | 'ready' | 'unavailable';
 }
 
-export interface EvalResult {
-  score: number;
-  mate: number | null;
-  bestMove: string;
-  pv: string[];
-  depth: number;
-  topLines: EvalLine[];
-}
+const builds = {
+  threaded: 'stockfish-17.1-lite-51f59da.js',
+  single: 'stockfish-17.1-lite-single-03e3232.js',
+};
+const UPDATE_INTERVAL_MS = 100;
 
-interface PendingEval {
-  requestId: number;
-  fen: string;
-  depth: number;
-  lines: Map<number, EvalLine>;
-  resolve: (result: EvalResult) => void;
-  reject: (reason?: unknown) => void;
+export function recommendedThreads(): number {
+  return Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 1) - 1));
 }
 
 export class StockfishEngine {
   private worker: Worker | null = null;
-  private readyPromise: Promise<void> | null = null;
-  private resolveReady: (() => void) | null = null;
-  private rejectReady: ((reason?: unknown) => void) | null = null;
-  private pendingEval: PendingEval | null = null;
-  private requestId = 0;
+  private search: UciSearch | null = null;
+  private startupTimer = 0;
+  private updateTimer = 0;
+  private lastUpdate = -Infinity;
+  private requestedAt = 0;
+  private firstInfo = false;
+  private lines = new Map<number, EngineInfo>();
+  private fen: string | null = null;
+  private ready = false;
 
-  async init(): Promise<void> {
-    if (this.readyPromise) {
-      return this.readyPromise;
-    }
+  constructor(
+    private readonly options: EngineOptions,
+    private readonly onStatus: (status: EngineStatus) => void,
+    private readonly onUpdate: (lines: EngineInfo[]) => void,
+    private readonly onFirstInfo: (ms: number) => void,
+    private readonly onSearchStarted: (ms: number) => void,
+  ) {}
 
-    const workerUrl = new URL('./stockfish-engine.worker.ts', import.meta.url);
-    workerUrl.hash = encodeURIComponent(stockfishWasmUrl);
-
-    this.worker = new Worker(workerUrl, { type: 'module' });
-
-    this.readyPromise = new Promise<void>((resolve, reject) => {
-      this.resolveReady = resolve;
-      this.rejectReady = reject;
-    });
-
-    this.worker.addEventListener('message', (event: MessageEvent<string>) => {
-      this.handleLine(String(event.data));
-    });
-
-    this.worker.addEventListener('error', (event) => {
-      this.rejectReady?.(event.error ?? new Error('Stockfish worker failed'));
-      this.rejectReady = null;
-      this.resolveReady = null;
-    });
-
-    this.send('uci');
-    return this.readyPromise;
+  warmup(): void {
+    if (!this.worker) this.start(self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
   }
 
-  async evaluate(fen: string, depth: number = 20): Promise<EvalResult> {
-    await this.init();
-
-    this.cancelPending();
-
-    return new Promise<EvalResult>((resolve, reject) => {
-      const requestId = ++this.requestId;
-      this.pendingEval = {
-        requestId,
-        fen,
-        depth,
-        lines: new Map<number, EvalLine>(),
-        resolve,
-        reject,
-      };
-
-      this.send(`position fen ${fen}`);
-      this.send(`go depth ${depth}`);
-    });
+  setPosition(fen: string | null): void {
+    if (fen === this.fen) return;
+    this.fen = fen;
+    this.requestedAt = performance.now();
+    this.firstInfo = false;
+    this.clearUpdate();
+    if (this.ready) this.search?.setPosition(fen);
+    else if (fen) this.warmup();
   }
 
-  cancelPending(): void {
-    if (!this.pendingEval) {
-      return;
-    }
-
-    const pending = this.pendingEval;
-    this.pendingEval = null;
-    this.send('stop');
-    pending.reject(new DOMException('Evaluation canceled', 'AbortError'));
+  destroy(): void {
+    this.releaseWorker();
+    this.clearUpdate();
   }
 
-  stop(): void {
-    this.cancelPending();
+  private clearUpdate(): void {
+    window.clearTimeout(this.updateTimer);
+    this.updateTimer = 0;
+    this.lastUpdate = -Infinity;
+    this.lines.clear();
+  }
+
+  private releaseWorker(): void {
+    window.clearTimeout(this.startupTimer);
     this.worker?.terminate();
     this.worker = null;
-    this.readyPromise = null;
-    this.resolveReady = null;
-    this.rejectReady = null;
+    this.search = null;
+    this.ready = false;
   }
 
-  private handleLine(line: string): void {
-    if (line === 'uciok') {
-      this.send('setoption name MultiPV value 3');
-      this.send('isready');
+  private start(threaded: boolean): void {
+    const threads = threaded ? Math.min(this.options.threads || recommendedThreads(), recommendedThreads()) : 1;
+    const isolated = self.crossOriginIsolated;
+    let version = 'Stockfish';
+    const status = (state: EngineStatus['state']) => this.onStatus({ version, threads, isolated, state });
+    const fail = () => {
+      this.releaseWorker();
+      this.clearUpdate();
+      if (threaded) this.start(false);
+      else status('unavailable');
+    };
+    status('starting');
+    let worker: Worker;
+    try {
+      worker = new Worker(chrome.runtime.getURL(`engine/${builds[threaded ? 'threaded' : 'single']}`));
+    } catch {
+      fail();
       return;
     }
-
-    if (line === 'readyok') {
-      this.resolveReady?.();
-      this.resolveReady = null;
-      this.rejectReady = null;
-      return;
-    }
-
-    const pending = this.pendingEval;
-    if (!pending) {
-      return;
-    }
-
-    if (line.startsWith('info ')) {
-      const parsed = this.parseInfoLine(line);
-      if (!parsed) {
-        return;
+    this.worker = worker;
+    const send = (command: string) => worker.postMessage(command);
+    this.search = new UciSearch(command => {
+      send(command);
+      if (command === 'go infinite') this.onSearchStarted(performance.now() - this.requestedAt);
+    }, info => this.acceptInfo(info));
+    this.startupTimer = window.setTimeout(fail, 8000);
+    worker.addEventListener('error', () => {
+      if (worker === this.worker) fail();
+    });
+    worker.addEventListener('message', (event: MessageEvent<string>) => {
+      if (worker !== this.worker) return;
+      for (const raw of String(event.data).split('\n')) {
+        const line = raw.trim();
+        if (line.startsWith('id name ')) version = line.slice(8);
+        else if (line === 'uciok') {
+          if (threaded) send(`setoption name Threads value ${threads}`);
+          send(`setoption name Hash value ${this.options.hash}`);
+          send(`setoption name MultiPV value ${this.options.lines}`);
+          send('isready');
+        } else if (line === 'readyok') {
+          window.clearTimeout(this.startupTimer);
+          this.ready = true;
+          status('ready');
+          this.search?.setPosition(this.fen);
+        } else {
+          this.search?.receive(line);
+        }
       }
-      pending.lines.set(parsed.multipv, parsed);
-      return;
-    }
-
-    if (!line.startsWith('bestmove ')) {
-      return;
-    }
-
-    const bestMove = line.split(/\s+/)[1] ?? '(none)';
-    const topLines = [...pending.lines.values()]
-      .sort((a, b) => a.multipv - b.multipv)
-      .slice(0, 3);
-
-    const primary = topLines[0];
-    const result: EvalResult = {
-      score: primary?.scoreCp ?? 0,
-      mate: primary?.mate ?? null,
-      bestMove,
-      pv: primary?.pv ?? [],
-      depth: primary?.depth ?? pending.depth,
-      topLines,
-    };
-
-    const requestId = pending.requestId;
-    this.pendingEval = null;
-
-    if (requestId === this.requestId) {
-      pending.resolve(result);
-    }
+    });
+    send('uci');
   }
 
-  private parseInfoLine(line: string): EvalLine | null {
-    const depthMatch = line.match(/\bdepth\s+(\d+)/);
-    const multipvMatch = line.match(/\bmultipv\s+(\d+)/);
-    const pvMatch = line.match(/\bpv\s+(.+)$/);
-    const cpMatch = line.match(/\bscore\s+cp\s+(-?\d+)/);
-    const mateMatch = line.match(/\bscore\s+mate\s+(-?\d+)/);
-
-    if (!depthMatch || !pvMatch) {
-      return null;
+  private acceptInfo(info: EngineInfo): void {
+    if (!this.firstInfo) {
+      this.firstInfo = true;
+      this.onFirstInfo(performance.now() - this.requestedAt);
     }
-
-    const multipv = multipvMatch ? Number(multipvMatch[1]) : 1;
-    const depth = Number(depthMatch[1]);
-
-    if (!Number.isFinite(multipv) || !Number.isFinite(depth)) {
-      return null;
-    }
-
-    return {
-      multipv,
-      depth,
-      scoreCp: cpMatch ? Number(cpMatch[1]) : null,
-      mate: mateMatch ? Number(mateMatch[1]) : null,
-      pv: pvMatch[1].trim().split(/\s+/),
-    };
-  }
-
-  private send(command: string): void {
-    this.worker?.postMessage(command);
+    this.lines.set(info.multipv, info);
+    if (this.updateTimer) return;
+    this.updateTimer = window.setTimeout(() => {
+      this.updateTimer = 0;
+      this.lastUpdate = performance.now();
+      this.onUpdate([...this.lines.values()].sort((a, b) => a.multipv - b.multipv));
+    }, Math.max(0, UPDATE_INTERVAL_MS - (performance.now() - this.lastUpdate)));
   }
 }
