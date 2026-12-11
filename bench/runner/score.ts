@@ -119,14 +119,77 @@ function alignMoves(expected: TruthMove[], history: GameHistory | undefined, gam
   });
 }
 
-function currentFen(snapshot?: VisionSnapshot) {
+function currentPosition(snapshot?: VisionSnapshot) {
   if (!snapshot?.current) return undefined;
   const { gameId, ply } = snapshot.current;
   const game = snapshot.games.find(candidate => candidate.id === gameId);
-  return ply === 0 ? game?.startFen : game?.moves[ply - 1]?.fenAfter;
+  const fen = ply === 0 ? game?.startFen : game?.moves[ply - 1]?.fenAfter;
+  return fen ? { fen, provisionalTurn: ply === 0 && game?.startTurnKnown === false } : undefined;
 }
 
-function positionErrors(truth: Truth, observations: Observation[]) {
+type MismatchCause = 'startup-before-board' | 'startup-before-position' | 'resize' |
+  'board-reacquisition' | 'unresolved-turn' | 'wrong-turn' | 'position-metadata' |
+  'opening-mismatch' | 'jump-mismatch' | 'missed-move' | 'wrong-move' | 'move-latency';
+
+interface MismatchSpan {
+  startTime: number;
+  endTime: number;
+  cause: MismatchCause;
+}
+
+function mismatchCause({ position, expectedFen, rect, resize, boardFound, move, outcome, jump }: {
+  position: ReturnType<typeof currentPosition>;
+  expectedFen: string;
+  rect: VideoRect | null | undefined;
+  resize: VideoRect | undefined;
+  boardFound: boolean;
+  move: TruthMove | undefined;
+  outcome: Outcome | undefined;
+  jump: boolean;
+}): MismatchCause {
+  if (!position && !boardFound) return 'startup-before-board';
+  if (resize) {
+    const tolerance = Math.max(3, Math.min(resize.width, resize.height) / 32);
+    if (!rect || (['x', 'y', 'width', 'height'] as const).some(key => Math.abs(rect[key] - resize[key]) > tolerance)) {
+      return 'resize';
+    }
+  }
+  if (!rect) return 'board-reacquisition';
+  if (!position) return 'startup-before-position';
+
+  const [placement, turn] = position.fen.trim().split(/\s+/);
+  const [expectedPlacement, expectedTurn] = expectedFen.trim().split(/\s+/);
+  if (placement === expectedPlacement) {
+    if (turn !== expectedTurn) return position.provisionalTurn ? 'unresolved-turn' : 'wrong-turn';
+    return 'position-metadata';
+  }
+  if (!move) return jump ? 'jump-mismatch' : 'opening-mismatch';
+  if (outcome === 'correct') return 'move-latency';
+  return outcome === 'wrong' ? 'wrong-move' : 'missed-move';
+}
+
+const roundSeconds = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+function summarizeMismatch(spans: MismatchSpan[], seconds: number) {
+  const first = spans[0];
+  if (!first) return null;
+  const durationByCause = new Map<MismatchCause, number>();
+  for (const { cause, endTime, startTime } of spans) {
+    durationByCause.set(cause, (durationByCause.get(cause) ?? 0) + (endTime - startTime));
+  }
+  const [dominantCause] = [...durationByCause.entries()].sort((a, b) => b[1] - a[1])[0];
+  return {
+    startTime: roundSeconds(first.startTime),
+    endTime: roundSeconds(spans.at(-1)!.endTime),
+    seconds: roundSeconds(seconds),
+    dominantCause,
+    spans: spans.map(({ startTime, endTime, cause }) =>
+      ({ startTime: roundSeconds(startTime), endTime: roundSeconds(endTime), cause })),
+  };
+}
+
+function positionErrors(truth: Truth, observations: Observation[], moves: MoveResult[]) {
+  const outcomes = new Map(moves.flatMap(move => move.truth ? [[move.truth, move.outcome] as const] : []));
   const boundaries = [0, truth.duration, ...observations.map(entry => entry.time)];
   for (const game of truth.games) {
     boundaries.push(game.startTime, game.endTime ?? truth.duration);
@@ -136,34 +199,66 @@ function positionErrors(truth: Truth, observations: Observation[]) {
   const times = [...new Set(boundaries.filter(time => time >= 0 && time <= truth.duration))].sort((a, b) => a - b);
   let snapshot, observationIndex = 0, gameIndex = -1, moveIndex = -1;
   let seconds = 0, streak = 0, longest = 0;
+  let boardFound = false, startupBeforeBoardSeconds = 0;
+  let spans: MismatchSpan[] = [], longestSpans: MismatchSpan[] = [];
   for (let i = 0; i < times.length - 1; i++) {
     const time = times[i];
     while (observations[observationIndex]?.time <= time) snapshot = observations[observationIndex++].snapshot;
     while (truth.games[gameIndex + 1]?.startTime <= time) {
       gameIndex++;
       moveIndex = -1;
+      boardFound = false;
     }
     const game = truth.games[gameIndex];
     if (!game || time >= (game.endTime ?? truth.duration) ||
         truth.noBoard.some(gap => time >= gap.startTime && time < gap.endTime)) {
       streak = 0;
+      spans = [];
       continue;
     }
     while (game.moves[moveIndex + 1]?.time <= time) moveIndex++;
     const move = game.moves[moveIndex];
-    const fen = currentFen(snapshot);
-    if (fen && samePosition(fen, move?.fenAfter ?? game.startFen)) {
+    const expectedFen = move?.fenAfter ?? game.startFen;
+    const position = currentPosition(snapshot);
+    const rect = snapshot?.boardRect;
+    boardFound ||= !!rect;
+    if (position && samePosition(position.fen, expectedFen)) {
       streak = 0;
+      spans = [];
       continue;
     }
-    const interval = times[i + 1] - time;
+
+    const endTime = times[i + 1];
+    const interval = endTime - time;
+    const resize = game.boardRects?.findLast(candidate => candidate.time <= time);
+    const layoutChanges = game.boardRects?.filter(candidate => candidate.time > time && candidate.time < endTime) ?? [];
+    // Split the diagnosis at layout changes and leave the metric boundaries intact.
+    const spanTimes = [time, ...layoutChanges.map(candidate => candidate.time), endTime];
+    for (let j = 0; j < spanTimes.length - 1; j++) {
+      const cause = mismatchCause({
+        position, expectedFen, rect, boardFound, move, outcome: move && outcomes.get(move),
+        resize: layoutChanges[j - 1] ?? resize, jump: game.kind === 'jump',
+      });
+      const previous = spans.at(-1);
+      if (previous?.cause === cause) previous.endTime = spanTimes[j + 1];
+      else spans.push({ startTime: spanTimes[j], endTime: spanTimes[j + 1], cause });
+    }
+
     streak += interval;
-    longest = Math.max(longest, streak);
-    if (!move || time >= move.time + 1) seconds += interval;
+    if (streak > longest) {
+      longest = streak;
+      longestSpans = spans;
+    }
+    if (!move || time >= move.time + 1) {
+      seconds += interval;
+      if (!position && !boardFound) startupBeforeBoardSeconds += interval;
+    }
   }
   return {
-    wrongPositionSeconds: Math.round(seconds * 1000) / 1000,
-    longestWrongPositionSeconds: Math.round(longest * 1000) / 1000,
+    wrongPositionSeconds: roundSeconds(seconds),
+    longestWrongPositionSeconds: roundSeconds(longest),
+    longestWrongPosition: summarizeMismatch(longestSpans, longest),
+    startupBeforeBoardSeconds: roundSeconds(startupBeforeBoardSeconds),
   };
 }
 
@@ -223,17 +318,18 @@ export function scoreVideo(truth: Truth, observations: Observation[]) {
     }
   }
   const jumpsTotal = truth.games.filter(game => game.kind === 'jump').length;
-  return { ...moveSummary(moves), moves, ...positionErrors(truth, timeline),
+  return { ...moveSummary(moves), moves, ...positionErrors(truth, timeline, moves),
     gamesDetected, gamesTotal: truth.games.length - jumpsTotal, jumpsDetected, jumpsTotal,
     flipsCorrect, flipsTotal: truth.games.length };
 }
 
 export function aggregateScores(scores: ReturnType<typeof scoreVideo>[]) {
-  const sum = (key: 'wrongPositionSeconds' | 'gamesDetected' | 'gamesTotal' | 'jumpsDetected' | 'jumpsTotal' |
+  const sum = (key: 'wrongPositionSeconds' | 'startupBeforeBoardSeconds' | 'gamesDetected' | 'gamesTotal' | 'jumpsDetected' | 'jumpsTotal' |
     'flipsCorrect' | 'flipsTotal') => scores.reduce((total, score) => total + score[key], 0);
   return {
     ...moveSummary(scores.flatMap(score => score.moves)),
-    wrongPositionSeconds: Math.round(sum('wrongPositionSeconds') * 1000) / 1000,
+    wrongPositionSeconds: roundSeconds(sum('wrongPositionSeconds')),
+    startupBeforeBoardSeconds: roundSeconds(sum('startupBeforeBoardSeconds')),
     longestWrongPositionSeconds: Math.max(0, ...scores.map(score => score.longestWrongPositionSeconds)),
     gamesDetected: sum('gamesDetected'), gamesTotal: sum('gamesTotal'),
     jumpsDetected: sum('jumpsDetected'), jumpsTotal: sum('jumpsTotal'),

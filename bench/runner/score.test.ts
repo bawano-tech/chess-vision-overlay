@@ -76,6 +76,67 @@ describe('video scoring', () => {
     expect(score).toMatchObject({ wrongPositionSeconds: 0, longestWrongPositionSeconds: 1.2 });
   });
 
+  it('counts startup before board discovery separately without subtracting it from the score', () => {
+    const waiting = observation(0, []);
+    waiting.snapshot.boardRect = null;
+    waiting.snapshot.state = 'searching';
+    const score = scoreVideo(truth, [
+      waiting, observation(0.5, []),
+      observation(1, [{ ...tracked, moves: [] }]),
+      observation(2, [{ ...tracked, moves: tracked.moves.slice(0, 1) }]),
+      observation(4),
+    ]);
+    expect(score).toMatchObject({ wrongPositionSeconds: 1, longestWrongPositionSeconds: 1,
+      startupBeforeBoardSeconds: 0.5 });
+    expect(score.longestWrongPosition).toEqual({
+      startTime: 0, endTime: 1, seconds: 1, dominantCause: 'startup-before-board',
+      spans: [
+        { startTime: 0, endTime: 0.5, cause: 'startup-before-board' },
+        { startTime: 0.5, endTime: 1, cause: 'startup-before-position' },
+      ],
+    });
+  });
+
+  it('distinguishes rectangle reacquisition and move latency within one continuous mismatch', () => {
+    const resized = { x: 120, y: 120, width: 300, height: 300 };
+    const clip = { ...truth, games: [{ ...game, boardRects: [{ ...resized, time: 2.05 }] }] };
+    const acquired = observation(2.6, [{ ...tracked, moves: [] }]);
+    acquired.snapshot.boardRect = resized;
+    const firstMove = observation(3, [{ ...tracked, moves: tracked.moves.slice(0, 1) }]);
+    firstMove.snapshot.boardRect = resized;
+    const secondMove = observation(4);
+    secondMove.snapshot.boardRect = resized;
+    const score = scoreVideo(clip, [
+      observation(0, [{ ...tracked, moves: [] }]), acquired, firstMove, secondMove,
+    ]);
+    expect(score).toMatchObject({ wrongPositionSeconds: 0, longestWrongPositionSeconds: 1,
+      startupBeforeBoardSeconds: 0 });
+    expect(score.longestWrongPosition).toEqual({
+      startTime: 2, endTime: 3, seconds: 1, dominantCause: 'resize',
+      spans: [
+        { startTime: 2, endTime: 2.05, cause: 'move-latency' },
+        { startTime: 2.05, endTime: 2.6, cause: 'resize' },
+        { startTime: 2.6, endTime: 3, cause: 'move-latency' },
+      ],
+    });
+  });
+
+  it('identifies an unresolved turn when the observed placement is correct', () => {
+    const provisional = { ...tracked, moves: [], startTurnKnown: false, startFen: startFen.replace(' w ', ' b ') };
+    const score = scoreVideo(truth, [
+      observation(0, [provisional]),
+      observation(1.3, [{ ...tracked, moves: [] }]),
+      observation(2, [{ ...tracked, moves: tracked.moves.slice(0, 1) }]),
+      observation(4),
+    ]);
+    expect(score).toMatchObject({ wrongPositionSeconds: 1.3, longestWrongPositionSeconds: 1.3,
+      startupBeforeBoardSeconds: 0 });
+    expect(score.longestWrongPosition).toEqual({
+      startTime: 0, endTime: 1.3, seconds: 1.3, dominantCause: 'unresolved-turn',
+      spans: [{ startTime: 0, endTime: 1.3, cause: 'unresolved-turn' }],
+    });
+  });
+
   it('summarizes tracker rolling performance while the board is tracked', () => {
     const samples = [1, 2, 9].map(pageMsPerSample => {
       const reading = observation(0);
