@@ -21,10 +21,10 @@ def dataset(name, channels):
     temporary = pixels.with_suffix(".tmp")
     try:
         with temporary.open("wb") as file:
-            def add(image, rect, fen, flipped, id, style=None):
+            def add(image, rect, fen, flipped, id, style=None, theme=None):
                 to_tiles(image, rect, channels).astype("<f4").tofile(file)
                 pieces = chess.Board(fen)
-                records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style))
+                records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style, theme=theme))
             yield add
         temporary.replace(pixels)
         (root / f"{name}.json").write_text(json.dumps(records))
@@ -56,7 +56,7 @@ def bench_tiles(bench, channels):
             if record["split"] != "test" or record["pieces"] not in held_out:
                 raise ValueError(f"Unapproved eval export: {record['board']}")
             with Image.open(path / record["board"]) as image:
-                add(image, (0, 0, *image.size), record["fen"], record["flipped"], record["board"], record["pieces"])
+                add(image, (0, 0, *image.size), record["fen"], record["flipped"], record["board"], record["pieces"], record["theme"])
 
 
 def video_frames(path, scenario, add):
@@ -85,7 +85,7 @@ def video_frames(path, scenario, add):
                 if len(raw) != frame_size:
                     raise RuntimeError(f"Missing frame {index} for {name}")
                 image = Image.frombytes("RGB", (width, height), raw)
-                add(image, corners(rect), fen, flipped, f"{name}:{index}", scenario["pieces"])
+                add(image, corners(rect), fen, flipped, f"{name}:{index}", scenario["pieces"], scenario["theme"])
             if ffmpeg.stdout.read(1) or ffmpeg.wait(timeout=15):
                 raise RuntimeError(f"Unexpected ffmpeg output for {name}")
         finally:

@@ -1,0 +1,121 @@
+/** Collect production-sized browser crops as fixed-size binary batches. */
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const out = resolve(process.env.CBV_TRAIN_OUT ?? 'tools/train/out');
+const bench = resolve(process.env.CBV_BENCH_OUT ?? join(out, 'bench'));
+const source = process.argv[2];
+const selected = process.argv[3]?.split(',');
+if (!['train', 'smoke', 'standard'].includes(source)) throw new Error('Use train, smoke or standard');
+
+const training = source === 'train';
+const result = training ? join(out, 'worker-train') : join(out, 'eval-rgb', `worker-${source}`);
+const tileBytes = 64 * 3 * 1024 * (training ? 1 : 4);
+const baseDir = training ? join(out, 'worker-train-frames') : join(bench, 'videos');
+const asUrl = path => '/@fs/' + path.split('/').map(encodeURIComponent).join('/').replace(/^\//, '');
+await mkdir(training ? out : join(out, 'eval-rgb'), { recursive: true });
+const output = await open(result + '.tmp', 'w');
+let batches = 0;
+const server = await createServer({
+  configFile: false, logLevel: 'error',
+  optimizeDeps: { entries: ['tools/train/worker-crops-page.ts'] },
+  server: { host: '127.0.0.1', port: 0, watch: null, fs: { allow: [process.cwd(), out, bench] } },
+  plugins: [{
+    name: 'worker-crop-output',
+    configureServer({ middlewares }) {
+      middlewares.use('/crop-probe', (_request, response) => {
+        response.setHeader('content-type', 'text/html');
+        response.end('<!doctype html><title>Worker crops</title>');
+      });
+      middlewares.use('/append-tiles', (request, response) => {
+        void (async () => {
+          const chunks = [];
+          for await (const chunk of request) chunks.push(chunk);
+          const data = Buffer.concat(chunks);
+          if (request.method !== 'POST' || data.length !== tileBytes) {
+            response.writeHead(400).end();
+            return;
+          }
+          await output.writeFile(data);
+          batches++;
+          response.writeHead(204).end();
+        })().catch(error => {
+          console.error(error);
+          response.writeHead(500).end();
+        });
+      });
+    },
+  }],
+});
+
+function labels(fen, flipped) {
+  const order = '1KQRBNPkqrbnp';
+  let screen = [...fen.split(' ')[0].replaceAll('/', '').replace(/[1-8]/g, n => '1'.repeat(Number(n)))];
+  if (flipped) screen = screen.reverse();
+  return Array.from({ length: 64 }, (_, square) => order.indexOf(screen[(7 - (square >> 3)) * 8 + (square & 7)]));
+}
+
+function videoRecords(truth, scenario) {
+  const records = [];
+  let group = 0;
+  for (const game of truth.games) {
+    group++;
+    let previousRect = game.boardRect;
+    for (const move of [{ time: game.startTime, fenAfter: game.startFen }, ...game.moves]) {
+      const rect = game.boardRects?.findLast(change => change.time <= move.time) ?? game.boardRect;
+      if (rect !== previousRect) group++;
+      previousRect = rect;
+      const frame = Math.round(move.time * truth.fps);
+      records.push({ frame, group, id: `${scenario.name}:${frame}`, rect,
+        style: scenario.pieces, theme: scenario.theme, labels: labels(move.fenAfter, game.flipped) });
+    }
+  }
+  return records;
+}
+
+let browser;
+let finished = false;
+try {
+  await server.listen();
+  browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/crop-probe`);
+  await page.evaluate(async () => { window.workerCrops = await import('/tools/train/worker-crops-page.ts'); });
+  const records = [];
+  if (training) {
+    const sourceRecords = JSON.parse(await readFile(join(baseDir, 'manifest.json'), 'utf8'));
+    for (let i = 0; i < sourceRecords.length; i += 32) {
+      const batch = sourceRecords.slice(i, i + 32);
+      await page.evaluate(({ url, batch }) => window.workerCrops.collectTraining(url, batch),
+        { url: asUrl(baseDir), batch });
+      records.push(...batch);
+      if (i % 160 === 0) console.log(`Sampled ${records.length}/${sourceRecords.length}`);
+    }
+  } else {
+    const suites = JSON.parse(await readFile('bench/data/scenarios.json', 'utf8'));
+    const scenarios = suites[source].filter(scenario => !selected || selected.includes(scenario.name));
+    if (selected && scenarios.length !== selected.length) throw new Error('Unknown or repeated clip name');
+    for (const scenario of scenarios) {
+      const truth = JSON.parse(await readFile(join(baseDir, scenario.name + '.truth.json'), 'utf8'));
+      const batch = videoRecords(truth, scenario);
+      const scored = await page.evaluate(({ url, fps, batch }) => window.workerCrops.collectVideo(url, fps, batch),
+        { url: asUrl(join(baseDir, scenario.name + '.mp4')), fps: truth.fps, batch });
+      records.push(...batch.map((record, i) => ({ ...record, ...scored[i] })));
+      console.log(`${scenario.name}: ${scored.filter(row => row.found).length}/${scored.length} worker crops`);
+    }
+  }
+  if (records.length !== batches) throw new Error(`Expected ${records.length} batches, received ${batches}`);
+  await output.close();
+  await rename(result + '.tmp', result + (training ? '.u8' : '.f32'));
+  await writeFile(result + '.json', JSON.stringify(records) + '\n');
+  finished = true;
+} finally {
+  await browser?.close();
+  await server.close();
+  if (!finished) {
+    await output.close();
+    await rm(result + '.tmp', { force: true });
+  }
+}

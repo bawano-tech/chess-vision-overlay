@@ -64,5 +64,26 @@ class PipelineTest(unittest.TestCase):
         torch.testing.assert_close(original[:, 1:7] + original[:, 7:], corrected[:, 1:7] + corrected[:, 7:])
 
 
+    def test_refitting_replaces_only_the_colour_head_initializers(self):
+        import onnx
+        from worker_refit import colour_head, replace_head
+
+        baseline = onnx.load(OUT / "baseline.onnx")
+        head = colour_head(baseline)
+        after = replace_head(baseline, head, mix=0.5)
+        self.assertEqual(list(baseline.graph.node), list(after.graph.node))
+        for before, current in zip(baseline.graph.initializer, after.graph.initializer, strict=True):
+            self.assertEqual(before.name, current.name)
+            np.testing.assert_array_equal(onnx.numpy_helper.to_array(before),
+                                          onnx.numpy_helper.to_array(current))
+        with torch.no_grad():
+            head.features[-1].bias.add_(1)
+        after = replace_head(baseline, head, mix=0.5)
+        changed = [before.name for before, current in zip(
+            baseline.graph.initializer, after.graph.initializer, strict=True
+        ) if not np.array_equal(onnx.numpy_helper.to_array(before), onnx.numpy_helper.to_array(current))]
+        self.assertEqual(changed, ["head.features.9.bias"])
+
+
 if __name__ == "__main__":
     unittest.main()

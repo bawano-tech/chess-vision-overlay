@@ -4,13 +4,25 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const labels = JSON.parse(await readFile('test/fixtures/youtube/labels.json', 'utf8'));
+const model = process.env.CBV_VISION_TEST_MODEL;
 const server = await createServer({
   configFile: false,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 0 },
+  server: { host: '127.0.0.1', port: 0, watch: null },
+  optimizeDeps: { entries: ['test/vision-probe.ts'] },
   plugins: [{
     name: 'serve-ort-for-vision-test',
     configureServer({ middlewares }) {
+      if (model) {
+        middlewares.use('/models/piece-classifier.onnx', async (_req, res, next) => {
+          try {
+            res.setHeader('content-type', 'application/octet-stream');
+            res.end(await readFile(model));
+          } catch (error) {
+            next(error);
+          }
+        });
+      }
       middlewares.use('/probe', (_req, res) => {
         res.setHeader('content-type', 'text/html');
         res.end('<!doctype html><title>Vision accuracy</title>');
