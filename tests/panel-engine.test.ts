@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInfo, UciSearch } from '../src/engine/uci';
+import { OVERLAY_BUDGET, parseInfo, searchThreads, UciSearch } from '../src/engine/uci';
 import { PanelSession, videoRows } from '../src/panel/session';
 import type { VisionSnapshot } from '../src/shared/contracts';
 
@@ -36,11 +36,31 @@ describe('UCI analysis', () => {
     expect(parseInfo('info depth 17 currmove e2e4')).toBeNull();
   });
 
-  it('bounds the time spent on a background position', () => {
+  it('caps side-panel searches at depth 22 or five seconds and does not restart after bestmove', () => {
     const commands: string[] = [];
-    const search = new UciSearch(command => commands.push(command), () => {}, 150);
+    const search = new UciSearch(command => commands.push(command), () => {});
     search.setPosition(startFen);
-    expect(commands).toEqual([`position fen ${startFen}`, 'go movetime 150']);
+    search.receive('bestmove e2e4');
+    expect(commands).toEqual([`position fen ${startFen}`, 'go depth 22 movetime 5000']);
+  });
+
+  it('bounds an overlay-only search to 300 milliseconds', () => {
+    const commands: string[] = [];
+    const search = new UciSearch(command => commands.push(command), () => {}, OVERLAY_BUDGET);
+    search.setPosition(startFen);
+    expect(commands).toEqual([`position fen ${startFen}`, 'go movetime 300']);
+  });
+
+  it('limits thread allocation by mode, hardware and the user’s setting', () => {
+    expect(searchThreads(1, 0, false)).toBe(1);
+    expect(searchThreads(3, 0, false)).toBe(1);
+    expect(searchThreads(6, 0, false)).toBe(3);
+    expect(searchThreads(16, 0, false)).toBe(4);
+    expect(searchThreads(6, 2, false)).toBe(2);
+    expect(searchThreads(4, 4, false)).toBe(2);
+    expect(searchThreads(2, 0, true)).toBe(2);
+    expect(searchThreads(8, 1, true)).toBe(1);
+    expect(searchThreads(1, 0, true)).toBe(1);
   });
 
   it('drops old info while draining and starts only the latest requested position', () => {
@@ -55,7 +75,7 @@ describe('UCI analysis', () => {
     expect(seen).toEqual([21]);
     expect(commands.slice(-1)).toEqual(['stop']);
     search.receive('bestmove e2e4');
-    expect(commands.slice(-2)).toEqual([`position fen ${afterE5}`, 'go infinite']);
+    expect(commands.slice(-2)).toEqual([`position fen ${afterE5}`, 'go depth 22 movetime 5000']);
     search.receive('info depth 4 score cp 32 pv g1f3');
     expect(seen).toEqual([21, 32]);
   });

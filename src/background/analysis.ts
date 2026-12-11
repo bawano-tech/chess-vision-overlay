@@ -104,8 +104,7 @@ function panelFor(tabId: number, videoId: string) {
 function update(): void {
   const next = new Map<string, RoutedSearch>();
   function route(channel: string, fen: string | null, background: boolean, videoArrows: boolean) {
-    const { engineHash: hash, engineLines, engineThreads } = settings;
-    const threads = engineThreads || (background ? 2 : 0);
+    const { engineHash: hash, engineLines, engineThreads: threads } = settings;
     const lines = Math.max(background ? 0 : engineLines, videoArrows ? settings.videoArrowCount : 0);
     const prior = searches.get(channel);
     if (prior?.job.fen === fen && prior.job.hash === hash && prior.job.lines === lines &&

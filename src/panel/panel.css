@@ -142,9 +142,10 @@ cg-board square.check { background: var(--selected); outline: 2px solid var(--ac
   border: 0; border-radius: var(--button-radius); background: transparent; padding: 4px 5px; white-space: nowrap; font-size: 12px;
 }
 select { padding: 3px 5px; }
-.video-list { position: relative; max-height: 168px; overflow: auto; padding: 4px 8px 6px; border-top: 1px solid var(--rule); }
+.video-list { position: relative; max-height: 220px; overflow: auto; overflow-anchor: none; padding: 4px 8px 6px; border-top: 1px solid var(--rule); }
 .video-start { color: var(--subtle); }
 .move-row { display: grid; grid-template-columns: 27px minmax(0,1fr) minmax(0,1fr); align-items: stretch; gap: 2px; }
+.move-row.opening-row { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .move-row:nth-child(even) { background: var(--field); border-radius: 4px; }
 .move-number { text-align: center; color: var(--subtle); align-self: center; font-size: 11px; }
 .video-move { text-align: left; font-weight: 600; }

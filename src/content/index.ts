@@ -150,8 +150,8 @@ class Capture {
 
   private isLive(): boolean {
     const video = this.video;
-    if (!video || !this.videoId) return false;
-    return video.duration === Infinity || (!video.ended &&
+    if (!this.videoId) return false;
+    return video?.duration === Infinity || (!video?.ended &&
       Boolean(this.player && (this.player.matches('.ytp-live') || this.player.querySelector('.ytp-live')) &&
         !this.player.matches(finishedLive) && !this.player.querySelector(finishedLive)));
   }
@@ -364,11 +364,15 @@ class Capture {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
     switch (command.type) {
       case 'cbv:request-snapshot':
-        if (this.live) reply(this.playbackSnapshot('live', command.tabId));
+        if (this.isLive()) {
+          if (!this.live) this.refresh();
+          reply(this.playbackSnapshot('live', command.tabId));
+        }
         return;
       case 'cbv:video-analysis':
         if (!this.live && command.videoId === this.videoId && (this.playback === 'active' || this.playback === 'paused')) {
-          this.overlay.update(command);
+          if (this.isLive()) this.refresh();
+          else this.overlay.update(command);
         }
         return;
       case 'cbv:play':

@@ -20,7 +20,7 @@ function createSearch(job: EngineJob): Search {
   const { threads, hash, lines, background } = job;
   const search: Search = {
     job,
-    engine: new StockfishEngine({ threads, hash, lines, moveTimeMs: background ? 150 : undefined },
+    engine: new StockfishEngine({ threads, hash, lines, background },
       status => { search.status = status; publish(search, { status }); },
       lines => { search.lines = lines; publish(search, { lines }); },
       ms => publish(search, { metric: 'first-engine-info', ms }),

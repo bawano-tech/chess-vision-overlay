@@ -7,6 +7,20 @@ export interface EngineInfo {
   pv: string[];
 }
 
+interface SearchBudget {
+  moveTimeMs: number;
+  depth?: number;
+}
+
+const PANEL_BUDGET = { depth: 22, moveTimeMs: 5000 } satisfies SearchBudget;
+export const OVERLAY_BUDGET = { moveTimeMs: 300 } satisfies SearchBudget;
+
+export function searchThreads(cores: number, userLimit: number, background: boolean): number {
+  const available = Math.max(1, cores || 1);
+  const automatic = background ? Math.min(2, available) : Math.min(4, Math.max(1, Math.floor(available / 2)));
+  return Math.min(automatic, userLimit || automatic);
+}
+
 export function parseInfo(line: string): EngineInfo | null {
   if (!line.startsWith('info ') || line.startsWith('info string ')) return null;
   const depth = line.match(/\bdepth (\d+)/)?.[1];
@@ -32,7 +46,7 @@ export class UciSearch {
   constructor(
     private readonly send: (command: string) => void,
     private readonly onInfo: (info: EngineInfo) => void,
-    private readonly moveTimeMs?: number,
+    private readonly budget: SearchBudget = PANEL_BUDGET,
   ) {}
 
   setPosition(fen: string | null): void {
@@ -65,6 +79,7 @@ export class UciSearch {
     if (!this.desired) return;
     this.running = true;
     this.send(`position fen ${this.desired}`);
-    this.send(this.moveTimeMs ? `go movetime ${this.moveTimeMs}` : 'go infinite');
+    const { depth, moveTimeMs } = this.budget;
+    this.send(depth === undefined ? `go movetime ${moveTimeMs}` : `go depth ${depth} movetime ${moveTimeMs}`);
   }
 }

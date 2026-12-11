@@ -114,7 +114,7 @@ for (const width of [360, 480]) {
     await expect(page.getByText('Tracking the video', { exact: true })).toBeVisible();
     await expect(page.locator('#engine-version')).toHaveText(/Stockfish 17\.1/, { timeout: 15_000 });
     expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true);
-    const threads = await page.evaluate(() => Math.min(4, Math.max(1, navigator.hardwareConcurrency - 1)));
+    const threads = await page.evaluate(() => Math.min(4, Math.max(1, Math.floor(navigator.hardwareConcurrency / 2))));
     await expect(page.locator('#engine-threads')).toHaveText(String(threads));
     await expect(page.locator('#lines .pv')).toHaveCount(3);
     await expect.poll(() => pthreadCount()).toBe(threads);
@@ -316,6 +316,7 @@ test('records board latency, warm engine restart and depth on the server CPU', a
   expect(pthreads).toBe(Number(info.threads));
   expect(info.depths).toHaveLength(2);
   expect(info.depths[1].depth2s).toBeGreaterThan(0);
+  expect(Math.max(...info.depths.map(item => item.depth5s))).toBeLessThanOrEqual(22);
   expect(info.depths[1].depth5s).toBeGreaterThanOrEqual(info.depths[1].depth2s);
   await writeFile(join(artifacts, 'panel-metrics.json'), JSON.stringify({ ...info, pthreads }, null, 2) + '\n');
 });
@@ -480,6 +481,9 @@ test('draws video arrows with the panel closed and previews only the live positi
       headers: { 'content-security-policy': "style-src 'none'; script-src 'none'" },
       body: '<!doctype html><title>Video fixture</title><div id="movie_player"><video muted></video></div>',
     }));
+    await context.route('https://www.youtube.com/fixture.webm', route => route.fulfill({
+      contentType: 'video/webm', path: resolve('tests/fixtures/recorded-640x360.webm'),
+    }));
     const video = await context.newPage();
     await video.goto('https://www.youtube.com/watch?v=overlay');
     await video.evaluate(async () => {
@@ -487,15 +491,11 @@ test('draws video arrows with the panel closed and previews only the live positi
       player.style.cssText = 'position:relative;width:320px;height:240px';
       const video = player.querySelector('video')!;
       video.style.cssText = 'width:100%;height:100%;object-fit:contain';
-      Object.defineProperty(video, 'duration', { value: 120 });
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 360;
-      canvas.getContext('2d')!.fillRect(0, 0, 640, 360);
-      video.srcObject = canvas.captureStream();
+      video.src = '/fixture.webm';
       await video.play();
       video.pause();
     });
+    expect(await video.locator('video').evaluate(video => (video as HTMLVideoElement).duration)).toBe(1);
     await expect.poll(() => video.frames().some(frame => frame.url() === `${origin}/vision.html`)).toBe(true);
     const vision = video.frames().find(frame => frame.url() === `${origin}/vision.html`)!;
     const worker = context.serviceWorkers()[0];
@@ -569,6 +569,14 @@ test('draws video arrows with the panel closed and previews only the live positi
     await expect.poll(async () => (await readOverlay())?.visible).toBe(false);
     await panelPage.close();
     await expect.poll(async () => (await readOverlay())?.visible, { timeout: 12_000 }).toBe(true);
+    await video.locator('#movie_player').evaluate(player => {
+      const marker = document.createElement('span');
+      marker.className = 'ytp-time-display ytp-live';
+      player.append(marker);
+      player.querySelector('video')!.dispatchEvent(new Event('durationchange'));
+    });
+    await expect(video.locator('iframe, cbv-video-overlay')).toHaveCount(0);
+    await expect.poll(engineTargets).toHaveLength(0);
     await cdp.detach();
   } finally {
     await context?.close();
@@ -595,4 +603,21 @@ test('shows the live-stream empty state when the panel opens on a live tab', asy
   expect(await engineTargets()).toHaveLength(0);
   await shot(page, 480, 'live-stream');
   expect(errors).toEqual([]);
+});
+
+test('keeps the first move and current move fully visible in a scrolled history', async () => {
+  await launch();
+  const { page } = await panel(480, '?mock=1&ply=30&tickMs=9000');
+  await expect(page.locator('#video-list [aria-current]')).toBeVisible();
+  const bounds = await page.locator('#video-list').evaluate(list => {
+    const opening = list.querySelector('.move-row')!.getBoundingClientRect();
+    const current = list.querySelector('[aria-current]')!.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    return {
+      scrolled: list.scrollTop > 0,
+      openingFits: opening.top >= viewport.top && opening.bottom <= viewport.bottom,
+      currentFits: current.top >= opening.bottom && current.bottom <= viewport.bottom,
+    };
+  });
+  expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true });
 });

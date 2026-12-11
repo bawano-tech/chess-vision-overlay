@@ -12,10 +12,11 @@ it('blocks live frames and resumes when playback becomes a recording', async () 
   let receive = (_event: MessageEvent) => {};
   let onFrame: VideoFrameRequestCallback | undefined;
   let liveClass = false;
+  let finishedClass = false;
   const frameWindow = { postMessage: vi.fn() };
   const frame = { contentWindow: frameWindow, setAttribute() {}, remove: vi.fn() };
   const player = { querySelector: (selector: string) => selector === '.ytp-live' ? liveClass || null : selector.startsWith('video') ? video : null,
-    matches: () => false };
+    matches: (selector: string) => finishedClass && selector.includes('.ytp-live-stream-ended') };
   const video = {
     videoWidth: 1280, videoHeight: 720, currentTime: 0, duration: Infinity, ended: false,
     readyState: 2, seeking: false, paused: false,
@@ -85,4 +86,12 @@ it('blocks live frames and resumes when playback becomes a recording', async () 
   media.get('loadedmetadata')?.();
   await tick();
   expect(bitmap).toHaveBeenCalledTimes(2);
+
+  liveClass = true;
+  finishedClass = true;
+  video.duration = 900;
+  media.get('durationchange')?.();
+  await bind();
+  await tick();
+  expect(bitmap).toHaveBeenCalledTimes(3);
 });
