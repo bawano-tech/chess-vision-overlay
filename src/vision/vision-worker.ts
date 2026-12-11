@@ -1,5 +1,6 @@
 import type { VisionPerf, VisionState } from '../shared/contracts';
 import { BoardFinder, type GrayImage } from './board-finder';
+import { enhancePieceContrast, openingContrastNeeded, recoverOpeningColours } from './board-contrast';
 import { ChangeGate } from './change-gate';
 import { OnnxSquareClassifier, type IncrementalSquareClassifier } from './classifier';
 import { rgbaToGray } from './fenshot-tiles';
@@ -16,6 +17,8 @@ let context: FrameContext = { epoch: 0, videoId: '', videoTime: 0, playback: 'id
 let flipOverride: boolean | null = null;
 let flipped: boolean | undefined;
 let readOrientation = true;
+let pieceContrast = false;
+let triedOpeningContrast = false;
 let probeOpening = true;
 let uncertain = false;
 let classifier: Promise<IncrementalSquareClassifier> | undefined;
@@ -77,6 +80,7 @@ function update(next: FrameContext): void {
   if (newVideo) {
     tracker = new GameTracker();
     flipped = undefined;
+    pieceContrast = false;
     pendingSeek = false;
     seekingPosition = false;
     samples = [];
@@ -85,6 +89,7 @@ function update(next: FrameContext): void {
   if (newVideo || next.reset) {
     finder.reset();
     readOrientation = true;
+    triedOpeningContrast = false;
     probeOpening = true;
     stableProbabilities = undefined;
     retryFull = false;
@@ -158,6 +163,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     if (rect) {
       readOrientation = true;
       probeOpening = true;
+      triedOpeningContrast = false;
       void classifierForBoard().catch(() => {});
     }
     // The following, higher-resolution crop refines the rectangle before
@@ -201,13 +207,33 @@ async function analyze(sample: FrameSample): Promise<void> {
     Math.round(rect.x + rect.width) - Math.round(rect.x), Math.round(rect.y + rect.height) - Math.round(rect.y));
   const classifyAt = performance.now();
   const incremental = !!reader.classifyChanged && !!stableProbabilities && !retryFull;
+  let usePieceContrast = pieceContrast;
+  const classifierInput = (squares?: readonly number[]) => usePieceContrast
+    ? enhancePieceContrast(crop, squares && squares.length <= 16 ? squares : undefined)
+    : crop;
   let probabilities = await (incremental ?
-    reader.classifyChanged!(crop, decision.squares, stableProbabilities) : reader.classify(crop));
+    reader.classifyChanged!(classifierInput(decision.squares), decision.squares, stableProbabilities) :
+    reader.classify(classifierInput()));
   if (sample.epoch !== context.epoch) return;
   const previous = tracker.current;
   let orientation = flipped;
   const firstSeen = Math.max(decision.firstSeen, sample.videoTime - 0.6);
   let opening = readOrientation ? openingOrientation(probabilities) : undefined;
+  if (!early && (usePieceContrast || !triedOpeningContrast)) {
+    const orientations = flipOverride === null ? [false, true] : [flipOverride];
+    const candidate = orientations.find(flipped => openingContrastNeeded(probabilities, flipped));
+    if (candidate !== undefined) {
+      triedOpeningContrast = true;
+      const enhanced = usePieceContrast ? probabilities : await reader.classify(enhancePieceContrast(crop));
+      if (sample.epoch !== context.epoch) return;
+      const recovered = recoverOpeningColours(enhanced, candidate);
+      if (recovered) {
+        usePieceContrast = true;
+        probabilities = recovered;
+        opening = candidate;
+      }
+    }
+  }
   if (openingProbe && (opening === undefined || (flipOverride !== null && flipOverride !== opening))) {
     send(before !== finder.rect);
     return;
@@ -232,7 +258,7 @@ async function analyze(sample: FrameSample): Promise<void> {
   if (!accepted && incremental && !early) {
     // A changed source or destination can be missed by the thumbnail gate.
     // Retry the whole board while this settled image is available.
-    probabilities = await reader.classify(crop);
+    probabilities = await reader.classify(classifierInput());
     if (sample.epoch !== context.epoch) return;
     opening = readOrientation ? openingOrientation(probabilities) : undefined;
     accepted = read(false);
@@ -244,6 +270,7 @@ async function analyze(sample: FrameSample): Promise<void> {
     if (accepted) {
       seekingPosition = false;
       readOrientation = false;
+      pieceContrast = usePieceContrast;
       gate.accept();
       stableProbabilities = probabilities;
       flipped = orientation;

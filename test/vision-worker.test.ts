@@ -130,3 +130,16 @@ it('restores a known opening after an explicit seek to a flipped view', async ()
   expect(restored.games).toHaveLength(1);
   expect(restored.games[0].moves).toHaveLength(2);
 });
+
+it('retries a colour-ambiguous starting board before declaring tracking unavailable', async () => {
+  const { sample } = await setup();
+  const original = probabilities(DEFAULT_POSITION, true);
+  const queen = 60 * PIECE_CLASSES.length;
+  original[queen + PIECE_CLASSES.indexOf('q')] = 0.32;
+  original[queen + PIECE_CLASSES.indexOf('Q')] = 0.64;
+  mocks.classify.mockResolvedValueOnce(original);
+  const firstCrop = await sample(0.13, DEFAULT_POSITION, true, false);
+  expect(mocks.classify).toHaveBeenCalledTimes(2);
+  expect(firstCrop.games[0]).toMatchObject({ startFen: DEFAULT_POSITION, flipped: true });
+  expect(firstCrop.current).toEqual({ gameId: '1', ply: 0 });
+});
