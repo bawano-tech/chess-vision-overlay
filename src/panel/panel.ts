@@ -191,7 +191,6 @@ function render(receivedAt?: number): void {
     const changedFen = currentFen !== (node?.fen ?? '');
     currentFen = node?.fen ?? '';
     currentPosition = readPosition(currentFen);
-    element('turn').textContent = currentPosition ? (currentPosition.turn === 'white' ? 'White to move' : 'Black to move') : '';
     if (node) {
       board ??= new InteractiveBoard(boardHost, picker, uci => play([uci]));
       board.update(currentFen, node.uci);
@@ -204,6 +203,8 @@ function render(receivedAt?: number): void {
     }
     if (changedFen) resetAnalysis();
   }
+  const turn = currentPosition?.turn === 'white' ? 'White to move' : 'Black to move';
+  element('turn').textContent = currentPosition ? turn + (session.turnIsProvisional ? ' (provisional)' : '') : '';
   orient();
   movesView.update(session);
   if (details.open) renderDetails();

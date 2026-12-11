@@ -245,7 +245,12 @@ export class GameTracker {
         this.deferred = [];
         if (turnHint && ply === 0 && this.turnUnknown.has(game.id)) {
           game.startFen = initialFen(placement, turnHint, true) ?? game.startFen;
-          if (game.startFen !== previous) this.land(game, ply, flipped);
+          if (fenTurn(game.startFen) === turnHint && game.startTurnKnown === false) {
+            game.startTurnKnown = true;
+            this.land(game, ply, flipped);
+          } else if (game.startFen !== previous) {
+            this.land(game, ply, flipped);
+          }
         }
         this.pending = null;
         this.seeking = false;
@@ -316,17 +321,19 @@ export class GameTracker {
     }
     const unknown = placement !== START &&
       !!initialFen(placement, opposite(fenTurn(fen)), true);
+    const turnKnown = !unknown || turnHint === fenTurn(fen);
     if (!this.seeking && game && previous && !game.parent && game.moves.length === 0 &&
         placement !== START && previous.split(' ')[0] !== START && difference(classes(previous), top) < MIN_JUMP_SQUARES) {
       // The first observation may show a held or premoved piece. A clean,
       // repeated board can replace this provisional start before any move.
       game.startFen = fen;
+      game.startTurnKnown = turnKnown;
       game.startVideoTime = this.pending?.time ?? time;
       game.flipped = flipped;
       if (unknown) this.turnUnknown.add(game.id);
       else this.turnUnknown.delete(game.id);
     } else {
-      this.start(fen, this.pending?.time ?? time, flipped, unknown);
+      this.start(fen, this.pending?.time ?? time, flipped, unknown).startTurnKnown = turnKnown;
     }
     this.pending = null;
     this.seeking = false;
@@ -334,7 +341,10 @@ export class GameTracker {
   }
 
   private advance(game: TrackedGame, ply: number, candidate: Candidate, time: number, flipped: boolean): true {
-    if (ply === 0 && game.moves.length === 0) game.startFen = candidate.startFen;
+    if (ply === 0 && game.moves.length === 0) {
+      game.startFen = candidate.startFen;
+      game.startTurnKnown = true;
+    }
     this.turnUnknown.delete(game.id);
     let next = ply;
     let destination = game;

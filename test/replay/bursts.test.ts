@@ -70,3 +70,14 @@ it('does not fork when play continues past a burst whose order is still ambiguou
     expect(tracker.games[0].moves).toHaveLength(3);
   }
 });
+
+it('marks a mid-game turn provisional until the first observed move', () => {
+  const { board } = opening(['e4'], false);
+  const tracker = new GameTracker();
+  tracker.read(reading(board, false), 0);
+  expect(tracker.games[0].startTurnKnown).toBe(false);
+  board.move('e5');
+  expect(tracker.read(reading(board, false), 1)).toBe(true);
+  expect(tracker.games[0].startTurnKnown).toBe(true);
+  expect(tracker.games[0].startFen.split(' ')[1]).toBe('b');
+});
