@@ -77,6 +77,9 @@ interface ReadingOptions {
   highlights?: readonly MoveHighlight[];
   movingSquares?: readonly number[];
   transitionOnly?: boolean;
+  /** First rectangle after a confirmed boardless gap and automatic reorientation. */
+  openingBoundary?: number;
+  openingOnly?: boolean;
 }
 
 const squareIndex = (square: string) => (8 - Number(square[1])) * 8 + square.charCodeAt(0) - 97;
@@ -90,10 +93,12 @@ export class GameTracker {
   private seeking = false;
   private turnUnknown = new Set<string>();
   private deferred: Candidate[] = [];
+  private observedBurst?: { anchor: VisionSnapshot['current']; positions: Map<string, number> };
   private pending: { placement: string; time: number } | null = null;
 
   seek(): void {
     this.seeking = true;
+    this.observedBurst = undefined;
     this.deferred = [];
     this.pending = null;
   }
@@ -136,7 +141,36 @@ export class GameTracker {
     // The last committed move is still one of the highlighted pairs.
     const holding = !!previousMove && matchesHighlight(previousMove.uci);
 
+    const boundary = options.openingBoundary;
+    if (boundary !== undefined && !this.seeking && game && !game.parent && game.moves.length > 1 &&
+        game.flipped !== flipped && confident >= 60) {
+      // A repeated opening beyond a boardless cut can belong to the next
+      // game. Reconstruct only an exact standard start or its unique first
+      // move before considering a restore into the old game.
+      const firstMoves = difference(classes(START), top) === 2 ? new Chess().moves({ verbose: true })
+        .filter(move => move.after.split(' ')[0] === placement) : [];
+      const firstMove = firstMoves.length === 1 ? firstMoves[0] : undefined;
+      if (placement === START || (firstMove && (!options.openingOnly || matchesHighlight(firstMove.lan)))) {
+        const opening = this.start(DEFAULT_POSITION, boundary, flipped, false);
+        opening.startTurnKnown = true;
+        if (firstMove) {
+          this.advance(opening, 0, { line: [firstMove], startFen: DEFAULT_POSITION, score: 0 }, time, flipped);
+        }
+        this.pending = null;
+        return true;
+      }
+    }
+    if (options.openingOnly) return false;
+
     if (this.seeking && this.restore(placement, time, flipped, turnHint)) return true;
+
+    const observed = this.observedBurst?.anchor === this.current ? this.observedBurst.positions : new Map<string, number>();
+    const rememberObserved = (fen: string) => {
+      if (observed.has(fen)) return;
+      if (observed.size >= 4) observed.delete(observed.keys().next().value!);
+      observed.set(fen, time);
+      this.observedBurst = { anchor: this.current, positions: observed };
+    };
 
     let reachableBurst = false;
     let alternatives: Candidate[] = [];
@@ -185,7 +219,13 @@ export class GameTracker {
         if (likelihood < -10 || likelihood < noChange + 3.5) return [];
         const last = line.at(-1)!;
         const confirmed = matchesHighlight(last.lan);
-        if (!confirmed && ((holding && fen === previous) || unsettled.some(i => before[i] !== tiles[i]))) return [];
+        if (!confirmed && ((holding && fen === previous) || unsettled.some(i => before[i] !== tiles[i]))) {
+          // A moving frame cannot commit a move by itself. A later settled
+          // endpoint can corroborate an otherwise exact legal prefix.
+          if (!holding && !this.seeking && fen === previous && transitionOnly &&
+              confident >= 62 && difference(tiles, top) === 0) rememberObserved(last.after);
+          return [];
+        }
         const hintBonus = Number(fenTurn(last.after) === turnHint) * 2 + Number(confirmed) * 3;
         return [{ line, startFen, score: likelihood + hintBonus }];
       };
@@ -220,17 +260,32 @@ export class GameTracker {
       }
       const required = before.flatMap((tile, i) => at(i, tile) < -1.6 ? [i] : []);
       if (confident < 58 || required.length < 2) return;
+      let incompatibleBurst = false;
       const bursts = searchMoveBurst(positions, top, required, (startFen, uci) => {
         const board = new Chess(startFen);
         try {
           const line = uci.map(move => board.move(move));
-          return makeCandidate(line, startFen, classes(line.at(-1)!.after))[0];
+          const last = line.at(-1)!;
+          const candidate = makeCandidate(line, startFen, classes(last.after))[0];
+          // A shorter line can produce the same placement with a different
+          // final move. Keep searching when the visible mark rules it out.
+          if (candidate && highlights.length && !matchesHighlight(last.lan)) {
+            incompatibleBurst = true;
+            return;
+          }
+          if (candidate) {
+            for (const move of line.slice(0, -1)) {
+              if (observed.has(move.after)) candidate.score += 2;
+            }
+            candidate.times = line.map(move => observed.get(move.after) ?? time);
+          }
+          return candidate;
         } catch {
           return;
         }
       });
       const best = choose(bursts.candidates);
-      if (bursts.exhausted || (best && highlights.length && !matchesHighlight(best.line.at(-1)!.lan))) {
+      if (bursts.exhausted || (!bursts.candidates.length && incompatibleBurst)) {
         reachableBurst = true;
         return;
       }
@@ -243,6 +298,7 @@ export class GameTracker {
       const changed = difference(before, top);
       if (confident >= 54 && changed === 0) {
         this.deferred = [];
+        this.observedBurst = undefined;
         if (turnHint && ply === 0 && this.turnUnknown.has(game.id)) {
           game.startFen = initialFen(placement, turnHint, true) ?? game.startFen;
           if (fenTurn(game.startFen) === turnHint && game.startTurnKnown === false) {

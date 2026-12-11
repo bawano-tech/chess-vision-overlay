@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import { aggregateScores, scoreVideo, summarizeVisionPerf, type Observation, type Truth } from './score.ts';
 import { servePlayer } from './server.ts';
+import { parseCapturePhases } from '../../src/content/bench-phase.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -83,8 +84,9 @@ async function waitForExtension(page: Page) {
 }
 
 async function play(page: Page, url: string, scenario: Scenario, truth: Truth, speed: number,
-                    extension: boolean, oracle: boolean, delay: number, errors: number): Promise<Playback> {
+                    extension: boolean, oracle: boolean, delay: number, errors: number, phaseMs: number): Promise<Playback> {
   const params = new URLSearchParams();
+  if (phaseMs) params.set('capturePhaseMs', String(phaseMs));
   if (oracle) {
     params.set('oracle', scenario.name);
     params.set('delay', String(delay));
@@ -163,6 +165,7 @@ function signed(num: number | null, digits: number): string {
 async function run() {
   const { values } = parseArgs({ options: {
     suite: { type: 'string', default: 'smoke' }, videos: { type: 'string' }, speed: { type: 'string', default: '1' },
+    phases: { type: 'string' }, trace: { type: 'boolean' },
     oracle: { type: 'boolean' }, 'oracle-delay-ms': { type: 'string', default: '0' },
     'oracle-error-rate': { type: 'string', default: '0' }, headed: { type: 'boolean' },
   } });
@@ -171,11 +174,13 @@ async function run() {
   const delay = Number(values['oracle-delay-ms']);
   const errors = Number(values['oracle-error-rate']);
   const oracle = Boolean(values.oracle);
+  const phasesMs = parseCapturePhases(values.phases);
   if (!['smoke', 'standard'].includes(suite) || ![1, 2].includes(speed) ||
       !Number.isFinite(delay) || delay < 0 || !Number.isFinite(errors) || errors < 0 || errors > 1) {
     throw new Error('Use --suite smoke|standard, --speed 1|2, --oracle-delay-ms >=0, and --oracle-error-rate 0–1');
   }
   if (!oracle && (delay || errors)) throw new Error('Oracle delay and errors require --oracle');
+  if (oracle && phasesMs.some(phase => phase !== 0)) throw new Error('Capture phases require the vision extension');
   const suites: Record<string, Scenario[]> = JSON.parse(await readFile(join(root, 'bench/data/scenarios.json'), 'utf8'));
   const all = suites[suite];
   const selection = new Set(values.videos?.split(',') ?? all.map(scenario => scenario.name));
@@ -201,8 +206,12 @@ async function run() {
     const url = server.url;
     const mode = values.headed ? 'headed (Xvfb or DISPLAY)' : 'Chromium new headless';
     console.log(`${mode}, ${speed}×${oracle ? ', oracle' : ''}`);
+    const timestamp = new Date().toISOString().replaceAll(':', '-');
+    const prefix = join(out, `report-${suite}-${timestamp}`);
+    if (values.phases !== undefined) console.log(`Phase progress: ${prefix}.progress.jsonl`);
+    if (values.trace) console.log(`Observations: ${prefix}.trace.jsonl`);
 
-    async function pass(extension: boolean) {
+    async function pass(extension: boolean, phases: number[]) {
       let context: BrowserContext;
       try {
         context = await chromium.launchPersistentContext(join(workspace, extension ? 'profile-on' : 'profile-off'), {
@@ -217,10 +226,26 @@ async function run() {
       try {
         await context.addInitScript(installProbe);
         const page = context.pages()[0] ?? await context.newPage();
-        const results = [];
-        for (const { scenario, truth } of inputs) {
-          console.log(`${extension ? 'extension' : 'baseline'} ${scenario.name}`);
-          results.push(await play(page, url, scenario, truth, speed, extension, extension && oracle, delay, errors));
+        const results: Playback[][] = [];
+        for (const phase of phases) {
+          const phaseResults: Playback[] = [];
+          for (const { scenario, truth } of inputs) {
+            console.log(extension ? `extension ${scenario.name} (phase ${phase}ms)` : `baseline ${scenario.name}`);
+            const playback = await play(page, url, scenario, truth, speed, extension, extension && oracle, delay, errors, phase);
+            phaseResults.push(playback);
+            if (values.phases !== undefined) {
+              await appendFile(`${prefix}.progress.jsonl`, JSON.stringify({
+                video: scenario.name, phaseMs: phase, extension, pageCost: pageCost(playback),
+                score: extension ? scoreVideo(truth, playback.observations) : undefined,
+              }) + '\n');
+            }
+            if (extension && values.trace) {
+              await appendFile(`${prefix}.trace.jsonl`, JSON.stringify({
+                video: scenario.name, phaseMs: phase, observations: playback.observations,
+              }) + '\n');
+            }
+          }
+          results.push(phaseResults);
         }
         return results;
       } finally {
@@ -228,40 +253,55 @@ async function run() {
       }
     }
 
-    const enabled = await pass(true);
-    const baseline = await pass(false);
-    const results = inputs.map(({ scenario, truth }, i) => {
+    const enabled = await pass(true, phasesMs);
+    // Capture phase has no effect with the extension off. Use one control
+    // playback per clip and compare every phase with that same control.
+    const [baseline] = await pass(false, [0]);
+    const results = enabled.flatMap((phaseRuns, phaseIndex) => inputs.map(({ scenario, truth }, i) => {
       const finalMove = truth.games.flatMap(game => game.moves).at(-1);
+      const playback = phaseRuns[i];
       return {
-        video: scenario.name, duration: truth.duration, snapshots: enabled[i].observations.length,
+        video: scenario.name, phaseMs: phasesMs[phaseIndex], duration: truth.duration, snapshots: playback.observations.length,
         finalMoveExposureSeconds: finalMove ? truth.duration - finalMove.time : null,
-        score: scoreVideo(truth, enabled[i].observations),
-        visionPerf: oracle ? null : summarizeVisionPerf(enabled[i].observations),
-        enabled: pageCost(enabled[i]), baseline: pageCost(baseline[i]),
-        pageCost: compareCost([enabled[i]], [baseline[i]]),
+        score: scoreVideo(truth, playback.observations),
+        visionPerf: oracle ? null : summarizeVisionPerf(playback.observations),
+        enabled: pageCost(playback), baseline: pageCost(baseline[i]),
+        pageCost: compareCost([playback], [baseline[i]]),
       };
-    });
+    }));
     const total = aggregateScores(results.map(result => result.score));
-    const cost = compareCost(results.map(result => result.enabled), results.map(result => result.baseline));
-    const visionPerf = oracle ? null : summarizeVisionPerf(enabled.flatMap(result => result.observations));
-    const timestamp = new Date().toISOString().replaceAll(':', '-');
-    const prefix = join(out, `report-${suite}-${timestamp}`);
-    const report = { suite, timestamp, speed, mode, oracle: oracle ? { delayMs: delay, errorRate: errors } : null,
+    const cost = compareCost(results.map(result => result.enabled), baseline.map(pageCost));
+    const visionPerf = oracle ? null : summarizeVisionPerf(enabled.flat().flatMap(result => result.observations));
+    const phasePasses = inputs.map(({ scenario }) => {
+      const runs = results.filter(result => result.video === scenario.name);
+      const passedPhasesMs = runs.filter(({ score }) =>
+        score.percentCorrect === 100 && score.wrong === 0 && score.extra === 0 && score.longestWrongPositionSeconds <= 1
+      ).map(result => result.phaseMs);
+      return { video: scenario.name, passedPhasesMs, allPhasesPassed: passedPhasesMs.length === phasesMs.length };
+    });
+    const phaseSummaries = phasesMs.map((phaseMs, i) => {
+      const { moves: _moves, ...score } = aggregateScores(results.filter(result => result.phaseMs === phaseMs).map(result => result.score));
+      return { phaseMs, score, pageCost: compareCost(enabled[i].map(pageCost), baseline.map(pageCost)) };
+    });
+    const report = { suite, timestamp, speed, mode, phasesMs, phasePasses, phaseSummaries, oracle: oracle ? { delayMs: delay, errorRate: errors } : null,
       latencyClock: 'video', total, visionPerf, pageCost: cost, videos: results };
     const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
     const millis = (value: number | null) => value === null ? '—' : `${value}ms`;
-    const row = (name: string, score: typeof total, metrics: typeof cost, perf: typeof visionPerf) =>
+    const row = (name: string, score: typeof total & Partial<Pick<ReturnType<typeof scoreVideo>, 'longestWrongPosition'>>,
+                 metrics: typeof cost, perf: typeof visionPerf) =>
       `| ${name} | ${score.correct} / ${score.wrong} / ${score.missed} / ${score.extra} | ${percent(score.percentCorrect)} | ` +
       `${millis(score.latencyMs.p50)} / ${millis(score.latencyMs.p95)} / ${millis(score.latencyMs.max)} | ` +
       `${score.wrongPositionSeconds.toFixed(3)} / ${score.longestWrongPositionSeconds.toFixed(3)} | ` +
+      `${score.startupBeforeBoardSeconds?.toFixed(3) ?? '—'} | ${score.longestWrongPosition?.dominantCause ?? '—'} | ` +
       `${score.gamesDetected}/${score.gamesTotal} | ` +
       `${score.jumpsDetected}/${score.jumpsTotal} | ${score.flipsCorrect}/${score.flipsTotal} | ` +
       `${metrics.withExtension.longTaskCount} / ${metrics.baseline.longTaskCount} | ` +
       `${signed(metrics.droppedPercentagePointDelta, 2)} | ${perf?.pageMsPerSample?.toFixed(2) ?? '—'} |`;
-    const columns = 'Video | Correct / wrong / missed / extra | Correct | p50 / p95 / max (video ms) | Wrong position / longest (video s) | New games | Jumps | Flips | Long tasks on / off | Dropped Δ (pp) | Tracker page ms/sample';
+    const columns = 'Video | Correct / wrong / missed / extra | Correct | p50 / p95 / max (video ms) | Wrong position / longest (video s) | Startup before board (video s) | Longest cause | New games | Jumps | Flips | Long tasks on / off | Dropped Δ (pp) | Tracker page ms/sample';
     const markdown = [`# ${suite} at ${speed}×`, '', mode + (oracle ? ` with oracle (${delay} ms delay, ${errors} error rate)` : ''),
-      '', `| ${columns} |`, `|${' --- |'.repeat(11)}`,
-      ...results.map(result => row(result.video, result.score, result.pageCost, result.visionPerf)), row('Overall', total, cost, visionPerf), ''];
+      '', `| ${columns} |`, `|${' --- |'.repeat(13)}`,
+      ...results.map(result => row(values.phases === undefined ? result.video : `${result.video} (${result.phaseMs}ms)`,
+        result.score, result.pageCost, result.visionPerf)), row('Overall', total, cost, visionPerf), ''];
     await Promise.all([writeFile(`${prefix}.json`, JSON.stringify(report, null, 2) + '\n'),
       writeFile(`${prefix}.md`, markdown.join('\n'))]);
     console.log(`Reports: ${prefix}.{json,md}`);
