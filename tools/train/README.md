@@ -66,6 +66,7 @@ The parity test compares the imported weights against
 ONNX Runtime Web before training.
 
 ```bash
+git show 69bbef5:public/models/piece-classifier.onnx > "$CBV_TRAIN_OUT/baseline.onnx"
 timeout 100 .venv/bin/python tools/train/test_pipeline.py
 time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
@@ -245,6 +246,15 @@ for mix in .30 .55 .80 1.00; do
     --threads 1 --checkpoint "$CBV_TRAIN_OUT/refit.pt" export \
     --mix "$mix" --output "$CBV_TRAIN_OUT/refit-${mix//./}.onnx"
 done
+
+time timeout 1800 nice -n 5 .venv/bin/python -u tools/train/worker_refit.py \
+  --threads 2 --checkpoint "$CBV_TRAIN_OUT/linear.pt" calibrate
+
+for mix in .45 .75 1.00; do
+  timeout 90 nice -n 8 .venv/bin/python tools/train/worker_refit.py \
+    --threads 1 --checkpoint "$CBV_TRAIN_OUT/linear.pt" export \
+    --mix "$mix" --output "$CBV_TRAIN_OUT/linear-${mix//./}.onnx"
+done
 ```
 
 The training positions exclude all games assigned to the smoke and standard
@@ -262,8 +272,10 @@ white-minus-black logits. It starts from the deployed colour head and
 penalizes drift, with a larger penalty on original artwork. Validation holds
 out complete synthetic boards. Export interpolates the colour tensors back
 toward the deployed weights and writes them into the existing ONNX graph.
+The calibration variant freezes the intermediate colour features too and
+fits the 48-weight final projection and bias on 12,288 occupied tiles.
 The convolution operators, quantization scales, and tensor interface are
-shared across all four candidates.
+shared across all candidates.
 
 To resume sampling the training images, copy the partial `worker-train.tmp`
 to a separate file and set `CBV_WORKER_TRAIN_RESUME` to that file. Keep the
