@@ -6,7 +6,9 @@
   "permissions": [
     "activeTab",
     "sidePanel",
-    "storage"
+    "storage",
+    "offscreen",
+    "alarms"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
@@ -48,7 +50,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "vision.html"
+        "vision.html",
+        "fonts/nunito-700.woff2"
       ],
       "matches": [
         "*://*.youtube.com/*",

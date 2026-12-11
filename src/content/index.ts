@@ -1,4 +1,5 @@
-import type { VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
+import { VideoOverlay } from './video-overlay';
+import type { VideoAnalysis, VideoCommand, VideoRect, VisionSnapshot } from '../shared/contracts';
 import type { FrameContext, FrameSample, PlaybackState } from '../vision/frame-messages';
 import { emitBenchSnapshot } from './bench-hook';
 import { captureSlot } from './bench-phase';
@@ -27,6 +28,7 @@ function cropRect(video: HTMLVideoElement, board: VideoRect | null): VideoRect {
 }
 
 class Capture {
+  private readonly overlay = new VideoOverlay();
   private readonly frame = document.createElement('iframe');
   private readonly token = crypto.randomUUID();
   private video: HTMLVideoElement | null = null;
@@ -99,6 +101,7 @@ class Capture {
     } else if (data?.type === 'cbv:capture-hint' && data.epoch === this.epoch) {
       const wasSearching = !this.board;
       this.board = data.rect;
+      if (!data.rect && !wasSearching) this.overlay.invalidate();
       this.still = data.still;
       // When the capture mode changes, use the next available frame to
       // acquire the new rectangle or refine it at crop resolution.
@@ -134,6 +137,8 @@ class Capture {
       }
       this.schedule();
     }
+    const benchPlayer = import.meta.env.VITE_BENCH_OVERLAY === '1' ? video?.parentElement : null;
+    this.overlay.bind(player ?? benchPlayer ?? null, video);
     this.videoId = id;
     if (idChanged) this.flipOverride = null;
     this.refresh(replace || idChanged ? 'geometry' : undefined, idChanged ? null : undefined);
@@ -165,6 +170,7 @@ class Capture {
     this.width = width;
     this.height = height;
     this.playback = next;
+    if (reset || next === 'ad' || next === 'idle' || next === 'seeking') this.overlay.invalidate();
     if (reset) {
       this.board = null;
       this.still = false;
@@ -296,10 +302,15 @@ class Capture {
   }
 
   private onCommand = (
-    command: VideoCommand, sender: chrome.runtime.MessageSender, reply: (received: boolean) => void,
+    command: VideoCommand | VideoAnalysis, sender: chrome.runtime.MessageSender, reply: (received: boolean) => void,
   ): void => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
     switch (command.type) {
+      case 'cbv:video-analysis':
+        if (command.videoId === this.videoId && (this.playback === 'active' || this.playback === 'paused')) {
+          this.overlay.update(command);
+        }
+        return;
       case 'cbv:play':
         void this.video?.play().catch(() => {});
         break;

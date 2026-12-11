@@ -147,7 +147,13 @@ export class MovesView {
     button.dataset.gameId = gameId;
     button.dataset.ply = String(ply);
     const seconds = Math.floor(time);
-    button.title = `Seek to ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const timestamp = document.createElement('time');
+    timestamp.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    timestamp.dateTime = `PT${seconds}S`;
+    button.setAttribute('aria-label', san);
+    button.title = `Seek to ${timestamp.textContent}`;
+    button.setAttribute('aria-description', button.title);
+    button.append(timestamp);
     return button;
   }
 

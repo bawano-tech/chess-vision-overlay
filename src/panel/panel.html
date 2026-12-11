@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="system">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,8 +8,11 @@
 <body>
   <main>
     <header class="masthead">
-      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h3v3h4V4h3v5l-2 2 1 5 2 2v2H6v-2l2-2 1-5-2-2Z"/><path d="M9 11h6m-7 5h8"/></svg>
+      <img class="brand-icon" src="/icons/icon32.png" alt="" width="24" height="24">
       <h1>Chess Board Vision</h1>
+      <button class="icon" id="video-arrows" type="button" aria-label="Arrows on video" title="Arrows on video" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m8 15 7-6m-4 0h4v4"/></svg>
+      </button>
       <button class="icon" id="flip" type="button" aria-label="Flip board" title="Flip board" aria-pressed="false" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>
       </button>
@@ -18,96 +21,111 @@
       </button>
     </header>
 
-    <div class="status-row">
-      <span class="status" id="vision-status" role="status">No YouTube video tab</span>
-      <span id="mode" class="mode" hidden></span>
-    </div>
-
     <form id="settings" class="settings" hidden>
+      <h2>Settings</h2>
+      <label class="checkbox">Arrows on video <input type="checkbox" name="arrowsOnVideo"></label>
+      <label>Number of arrows <select name="videoArrowCount"><option>1</option><option>2</option><option>3</option></select></label>
+      <label class="checkbox">Eval bar on video <input type="checkbox" name="videoEvalBar"></label>
+      <div class="settings-divider"></div>
       <label>Theme <select name="uiTheme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
-      <label>Board colours <select name="boardTheme"><option value="green">Green</option><option value="brown">Brown</option><option value="blue">Blue</option><option value="gray">Gray</option></select></label>
+      <label>Board colours <select name="boardTheme"><option value="brand">Blue-grey</option><option value="green">Green</option><option value="brown">Brown</option><option value="blue">Blue</option><option value="gray">Gray</option></select></label>
       <label>Pieces <select name="pieceSet"><option value="cburnett">Burnett</option><option value="merida">Merida</option></select></label>
       <label>Engine lines <select name="engineLines"><option>1</option><option>2</option><option>3</option></select></label>
       <label>Engine threads <select name="engineThreads"><option value="0">Automatic</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
       <label>Engine hash (MB) <input name="engineHash" type="number" min="16" max="256" step="1"></label>
-      <label class="checkbox"><input type="checkbox" name="showBestMoveArrow"> Engine arrows</label>
-      <label class="checkbox"><input type="checkbox" name="showEvalBar"> Evaluation bar</label>
+      <label class="checkbox">Engine arrows <input type="checkbox" name="showBestMoveArrow"></label>
+      <label class="checkbox">Evaluation bar <input type="checkbox" name="showEvalBar"></label>
       <output role="status"></output>
+      <footer>
+        <div class="credit"><img src="/brand/smj-dynamics-mark-white.svg" height="16" alt=""> <span>Chess Board Vision by SMJ Dynamics</span></div>
+        <div class="settings-links"><span id="extension-version"></span><a href="https://github.com/bawano-tech/chess-vision-overlay" target="_blank" rel="noopener">Source code (GPL-3.0)</a><a href="/engine/Copying.txt" target="_blank" rel="noopener">Stockfish licence</a></div>
+      </footer>
     </form>
 
-    <section class="empty" id="empty">
-      <div class="empty-mark" aria-hidden="true">
-        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="34" height="34" rx="3"/><path d="M7 24h34M24 7v34m-16-1V25h15v15ZM25 8h15v15H25Z" fill="currentColor" fill-opacity=".12"/></svg>
+    <div id="panel-content">
+      <div class="status-row" id="status-row" hidden>
+        <span class="live-dot" id="live-dot" hidden></span>
+        <span class="status" id="vision-status" role="status">No YouTube video tab</span>
+        <span id="mode" class="mode" hidden>Exploring</span>
       </div>
-      <h2 id="empty-title">Open a YouTube chess video</h2>
-      <p id="empty-copy">The board and analysis will appear here when a position is detected.</p>
-    </section>
 
-    <div id="workspace" hidden>
-      <div class="analysis-summary">
-        <output id="evaluation" aria-label="White evaluation" aria-live="off">—</output>
-        <p id="best-line" title=""></p>
-        <span id="turn"></span>
-      </div>
-      <div class="board-row" id="board-row">
-        <div id="eval-bar" class="eval-bar" role="img" aria-label="Evaluation pending">
-          <div id="eval-white"></div>
+      <section class="empty" id="empty">
+        <div class="empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>
         </div>
-        <div class="board-shell">
-          <div id="board" tabindex="0" aria-label="Analysis board"></div>
-          <div class="promotion" id="promotion" role="group" aria-label="Promotion piece" hidden>
-            <button type="button" data-role="q" aria-label="Promote to queen">Queen</button>
-            <button type="button" data-role="r" aria-label="Promote to rook">Rook</button>
-            <button type="button" data-role="b" aria-label="Promote to bishop">Bishop</button>
-            <button type="button" data-role="n" aria-label="Promote to knight">Knight</button>
+        <h2 id="empty-title">No YouTube video tab</h2>
+        <p id="empty-copy">Open a chess video on YouTube, then press the extension icon.</p>
+      </section>
+
+      <div id="workspace" hidden>
+        <div class="analysis-summary">
+          <output id="evaluation" aria-label="White evaluation" aria-live="off">—</output>
+          <div id="eval-bar" class="eval-bar" role="img" aria-label="Evaluation pending"><div id="eval-white"></div></div>
+          <div class="eval-meta"><span id="turn"></span><span id="engine-stats"></span></div>
+        </div>
+        <section class="section" aria-labelledby="engine-heading">
+          <div class="section-heading"><h2 id="engine-heading">Engine lines</h2></div>
+          <p class="section-note" id="engine-note">Starting Stockfish</p>
+          <div id="lines"></div>
+        </section>
+        <section class="section explore">
+          <button id="explore-toggle" type="button" aria-controls="explore-body" aria-expanded="false">
+            Explore this position
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="explore-body" hidden>
+            <div class="board-row" id="board-row">
+              <div class="board-shell">
+                <div id="board" tabindex="0" aria-label="Analysis board"></div>
+                <div class="promotion" id="promotion" role="group" aria-label="Promotion piece" hidden>
+                  <button type="button" data-role="q" aria-label="Promote to queen">Queen</button>
+                  <button type="button" data-role="r" aria-label="Promote to rook">Rook</button>
+                  <button type="button" data-role="b" aria-label="Promote to bishop">Bishop</button>
+                  <button type="button" data-role="n" aria-label="Promote to knight">Knight</button>
+                </div>
+              </div>
+            </div>
+            <nav class="board-actions" aria-label="Position navigation">
+              <button class="icon" type="button" id="previous" aria-label="Previous position" title="Previous position (Left arrow)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+              </button>
+              <button class="icon" type="button" id="next" aria-label="Next position" title="Next position (Right arrow)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="back" id="back" title="Back to video (B)" aria-keyshortcuts="B" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 0 4-4V6"/></svg>
+                Back to video
+              </button>
+            </nav>
+
+            <section class="section" id="variations" aria-labelledby="variation-heading" hidden>
+              <div class="section-heading"><h2 id="variation-heading">Variations</h2></div>
+              <div id="variation-tree"></div>
+            </section>
           </div>
-        </div>
+        </section>
       </div>
-      <nav class="board-actions" aria-label="Position navigation">
-        <button class="icon" type="button" id="previous" aria-label="Previous position" title="Previous position (Left arrow)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
-        </button>
-        <button class="icon" type="button" id="next" aria-label="Next position" title="Next position (Right arrow)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
-        </button>
-        <button type="button" class="back" id="back" title="Back to video (B)" aria-keyshortcuts="B" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 0 4-4V6"/></svg>
-          Back to video
-        </button>
-      </nav>
 
-      <section class="section" aria-labelledby="engine-heading">
+      <section class="section" id="video" aria-labelledby="video-heading" hidden>
         <div class="section-heading">
-          <h2 id="engine-heading">Engine lines</h2>
-          <span id="engine-stats"></span>
+          <h2 id="video-heading">Video moves</h2>
+          <select id="games" aria-label="Video game"></select>
         </div>
-        <p class="section-note" id="engine-note">Starting Stockfish</p>
-        <div id="lines"></div>
+        <div class="video-list" id="video-list"></div>
       </section>
-      <section class="section" id="variations" aria-labelledby="variation-heading" hidden>
-        <div class="section-heading"><h2 id="variation-heading">Variations</h2></div>
-        <div id="variation-tree"></div>
-      </section>
+
+      <details id="details" class="details" hidden>
+        <summary>Tracking details</summary>
+        <dl>
+          <div><dt>Samples</dt><dd id="samples">—</dd></div>
+          <div><dt>Vision latency</dt><dd id="latency">—</dd></div>
+          <div><dt>Cross-origin isolated</dt><dd id="isolation">—</dd></div>
+          <div><dt>Engine</dt><dd id="engine-version">—</dd></div>
+          <div><dt>Engine build</dt><dd id="engine-build">—</dd></div>
+          <div><dt>Engine threads</dt><dd id="engine-threads">—</dd></div>
+        </dl>
+      </details>
     </div>
-
-    <section class="section" id="video" aria-labelledby="video-heading" hidden>
-      <div class="section-heading">
-        <h2 id="video-heading">Video moves</h2>
-        <select id="games" aria-label="Video game"></select>
-      </div>
-      <div class="video-list" id="video-list"></div>
-    </section>
-
-    <details id="details" class="details">
-      <summary>Tracking details</summary>
-      <dl>
-        <div><dt>Samples</dt><dd id="samples">—</dd></div>
-        <div><dt>Vision latency</dt><dd id="latency">—</dd></div>
-        <div><dt>Cross-origin isolated</dt><dd id="isolation">—</dd></div>
-        <div><dt>Engine</dt><dd id="engine-version">—</dd></div>
-        <div><dt>Engine threads</dt><dd id="engine-threads">—</dd></div>
-      </dl>
-    </details>
   </main>
   <script type="module" src="./panel.ts"></script>
 </body>

@@ -1,3 +1,4 @@
+import './analysis';
 import type { SnapshotRequest, VideoCommand } from '../shared/contracts';
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.warn);

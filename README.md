@@ -1,4 +1,4 @@
-# ♟️ Chess Vision Overlay
+# Chess Board Vision
 
 A Chrome extension that uses computer vision to detect chess positions from YouTube videos in real-time, syncs to an interactive analysis board with Stockfish evaluation.
 

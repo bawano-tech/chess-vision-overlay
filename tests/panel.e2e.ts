@@ -20,7 +20,7 @@ async function launch(extension = resolve('dist')) {
     channel: 'chromium',
     executablePath: process.env.CBV_CHROMIUM_PATH,
     env: { ...process.env, XDG_CONFIG_HOME: join(profile, 'config') },
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--no-sandbox'],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--no-sandbox', '--remote-debugging-port=0'],
     colorScheme: 'dark',
     viewport: { width: 360, height: 900 },
   });
@@ -45,16 +45,58 @@ async function panel(width: number, query = '') {
   return { page, errors };
 }
 
-function pthreadCount(page: Page): number {
-  return page.workers().filter(worker => worker.url().endsWith(',worker')).length;
+async function engineTargets(): Promise<string[]> {
+  const [port, path] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n');
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+  const workers: string[] = [];
+  let sequence = 0;
+  let waiting = 0;
+
+  return new Promise((resolve, reject) => {
+    const fail = setTimeout(() => {
+      socket.close();
+      reject(new Error('Timed out inspecting offscreen workers'));
+    }, 3000);
+    function done() {
+      clearTimeout(fail);
+      socket.close();
+      resolve(workers);
+    }
+    function send(method: string, params: object, sessionId?: string) {
+      waiting++;
+      socket.send(JSON.stringify({ id: ++sequence, method, params, sessionId }));
+    }
+    socket.onerror = () => { clearTimeout(fail); reject(new Error('Could not inspect offscreen workers')); };
+    socket.onopen = () => send('Target.getTargets', { filter: [{ type: 'background_page' }] });
+    socket.onmessage = ({ data }) => {
+      const event = JSON.parse(String(data));
+      if (event.result?.targetInfos) {
+        const document = event.result.targetInfos.find((target: { url: string }) => target.url.endsWith('/offscreen.html'));
+        if (document) send('Target.attachToTarget', { targetId: document.targetId, flatten: true });
+      }
+      if (event.method === 'Target.attachedToTarget') {
+        const { targetInfo, sessionId } = event.params;
+        if (targetInfo.type === 'worker') workers.push(targetInfo.url);
+        if (targetInfo.type === 'background_page' || targetInfo.type === 'worker' && !targetInfo.url.endsWith(',worker')) {
+          send('Target.setAutoAttach', { autoAttach: true, flatten: true, waitForDebuggerOnStart: false }, sessionId);
+        }
+      }
+      // Chromium reports existing child targets around the setAutoAttach reply.
+      if (event.id && --waiting === 0) setTimeout(() => { if (!waiting) done(); }, 100);
+    };
+  });
+}
+
+async function pthreadCount(): Promise<number> {
+  return (await engineTargets()).filter(url => url.endsWith(',worker')).length;
 }
 
 async function shot(page: Page, width: number, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   if (!screenshotDirectory) return;
-  if (name !== 'empty') {
+  if (name !== 'empty' && name !== 'settings') {
     await expect(page.locator('cg-board piece.anim, cg-board piece.fading')).toHaveCount(0);
-    await expect(page.locator('#engine-stats')).toHaveText(/Depth (?:1[1-9]|[2-9][0-9]) ·/);
+    await expect(page.locator('#engine-stats')).toHaveText(/Depth (?:1[1-9]|[2-9][0-9])/);
   }
   await mkdir(screenshotDirectory, { recursive: true });
   await page.screenshot({ path: join(screenshotDirectory, `${width}-${name}.png`), fullPage: true, animations: 'disabled' });
@@ -65,29 +107,34 @@ test.afterEach(async () => {
   if (profile) await rm(profile, { recursive: true, force: true });
 });
 
-for (const width of [360, 520]) {
+for (const width of [360, 480]) {
   test(`packaged panel follows, explores, seeks and resyncs at ${width}px`, async () => {
     await launch();
     const { page, errors } = await panel(width, '?mock=1&ply=14&tickMs=9000');
-    await expect(page.getByText('Live', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tracking the video', { exact: true })).toBeVisible();
     await expect(page.locator('#engine-version')).toHaveText(/Stockfish 17\.1/, { timeout: 15_000 });
     expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true);
     const threads = await page.evaluate(() => Math.min(4, Math.max(1, navigator.hardwareConcurrency - 1)));
     await expect(page.locator('#engine-threads')).toHaveText(String(threads));
     await expect(page.locator('#lines .pv')).toHaveCount(3);
-    await expect.poll(() => pthreadCount(page)).toBe(threads);
+    await expect.poll(() => pthreadCount()).toBe(threads);
     await expect(page.locator('#evaluation')).not.toHaveText('—');
-    await expect(page.locator('#board .cg-shapes')).toBeVisible();
-    await expect(page.locator('#board .cg-shapes line[marker-end="url(#arrowhead-p1)"]')).toHaveCSS('opacity', '0.94');
-    await expect(page.locator('#video-list [aria-current]')).toHaveText('Qe7');
-    await shot(page, width, 'live');
+    const fold = page.getByRole('button', { name: 'Explore this position' });
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('cg-board')).toBeHidden();
+    await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Qe7');
+    await shot(page, width, 'following');
 
-    const line = page.getByLabel('Engine line 1', { exact: true });
-    const first = line.getByRole('button').first();
+    await fold.click();
+    await expect(page.locator('#board .cg-shapes')).toBeVisible();
+    const first = page.getByRole('button', { name: /^Engine line 1:/ });
+    await expect(page.locator('#board .cg-shapes line[marker-end="url(#arrowhead-p1)"]')).toHaveCSS('opacity', '0.9');
     await first.hover();
-    await expect(page.locator('#board .cg-shapes line[stroke="#aa5014"]')).toHaveCSS('opacity', '0.75');
-    await shot(page, width, 'engine-lines');
-    const move = (await first.textContent())!.replace(/^\d+\.\s*/, '');
+    await expect(page.locator('#board .cg-shapes line[stroke="var(--arrow-1)"]')).toHaveCount(3);
+    await fold.click();
+    await first.focus();
+    await expect(page.locator('cg-board')).toBeHidden();
+    const move = (await first.locator('.pv-moves').textContent())!.replace(/^\d+(?:\.|…)\s*/, '').split(' ')[0];
     await first.click();
     await page.mouse.move(1, 1);
     await expect(page.getByText('Exploring', { exact: true })).toBeVisible();
@@ -100,17 +147,16 @@ for (const width of [360, 520]) {
     await shot(page, width, 'exploring');
 
     await page.getByRole('button', { name: 'Back to video' }).click();
-    await expect(page.getByText('Live', { exact: true })).toBeVisible();
-    await expect(page.locator('#video-list [aria-current]')).toHaveText('Qe7');
+    await expect(page.getByText('Exploring', { exact: true })).toBeHidden();
+    await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Qe7');
     await expect(page.locator('#lines .pv')).toHaveCount(3);
-    await shot(page, width, 'back-to-video');
 
     await page.locator('#video-list').getByRole('button', { name: 'd6', exact: true }).click();
-    await expect(page.locator('#video-list [aria-current]')).toHaveText('d6');
+    await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('d6');
     await expect(page.locator('#board square.last-move')).toHaveCount(2);
     await page.getByRole('button', { name: 'Flip board' }).click();
     await expect(page.locator('#board')).toHaveClass(/orientation-black/);
-    await expect(page.locator('#eval-bar')).toHaveAttribute('data-flipped', 'true');
+    await expect(page.locator('#eval-white')).toHaveCSS('transform-origin', /^0px/);
     await page.getByRole('button', { name: 'Flip board' }).click();
 
     // Click-to-move on the white knight (b1) and c3 on the actual chessground DOM.
@@ -126,26 +172,38 @@ for (const width of [360, 520]) {
     await page.mouse.click(c3.x, c3.y);
     await expect(page.locator('#variation-tree [aria-current]').first()).toHaveText('Nc3');
     await page.keyboard.press('b');
-    await expect(page.getByText('Live', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tracking the video', { exact: true })).toBeVisible();
 
-    const a3 = square(0, 3);
-    await page.mouse.click(a3.x, a3.y, { button: 'right' });
+    await expect(page.locator('#lines .pv')).toHaveCount(3);
+    const settledBoard = (await page.locator('cg-board').boundingBox())!;
+    await page.mouse.click(settledBoard.x + settledBoard.width / 16,
+      settledBoard.y + settledBoard.height * 11 / 16, { button: 'right' });
     await expect(page.locator('#board .cg-shapes circle')).toHaveCount(1);
 
-    await page.getByRole('button', { name: 'Settings' }).click();
+    const settings = page.getByRole('button', { name: 'Settings' });
+    await settings.click();
+    await shot(page, width, 'settings');
     await page.getByLabel('Engine arrows').uncheck();
+    await settings.click();
     await expect(page.locator('#board .cg-shapes line')).toHaveCount(0);
     await expect(page.locator('#board .cg-shapes circle')).toHaveCount(1);
+    await settings.click();
     await page.getByLabel('Pieces').selectOption('merida');
     await expect(page.locator('#board')).toHaveAttribute('data-pieces', 'merida');
     await expect.poll(() => page.evaluate(async () => (await chrome.storage.sync.get('cvo:settings'))['cvo:settings']))
       .toMatchObject({ pieceSet: 'merida', showBestMoveArrow: false });
     await page.getByRole('combobox', { name: /^Engine lines/ }).selectOption('2');
+    await page.getByRole('checkbox', { name: 'Arrows on video', exact: true }).check();
+    await expect(page.getByRole('button', { name: 'Arrows on video' })).toHaveAttribute('aria-pressed', 'true');
+    await settings.click();
     await expect(page.locator('#lines .pv')).toHaveCount(2);
 
     const empty = await panel(width);
-    await expect(empty.page.getByRole('heading', { name: 'Open a YouTube chess video' })).toBeVisible();
+    await expect(empty.page.getByRole('heading', { name: 'No YouTube video tab' })).toBeVisible();
     await expect(empty.page.locator('cg-board')).toHaveCount(0);
+    const emptyArrows = empty.page.getByRole('button', { name: 'Arrows on video' });
+    await expect(emptyArrows).toHaveAttribute('aria-pressed', 'true');
+    await emptyArrows.click();
     await shot(empty.page, width, 'empty');
     expect([...errors, ...empty.errors]).toEqual([]);
   });
@@ -155,6 +213,8 @@ test('replays a new game with its orientation and keeps growing during explorati
   await launch();
   const { page, errors } = await panel(320, '?mock=1&ply=32&tickMs=650');
   await expect(page.getByLabel('Video game')).toHaveValue('opera');
+  await page.getByRole('button', { name: 'Explore this position' }).click();
+  await page.getByRole('button', { name: 'Back to video' }).click();
   await expect(page.getByLabel('Video game')).toHaveValue('evergreen', { timeout: 6000 });
   await expect(page.locator('#board')).toHaveClass(/orientation-black/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -213,24 +273,25 @@ test('shows tracked analysis lines under their branch moves and follows returns 
   await expect(list.getByText('Line after 1. e4', { exact: true })).toBeVisible();
   await expect(games.locator('option')).toHaveText(['Game 1']);
   await expect(games).toHaveValue(main.id);
-  await expect(list.locator('[aria-current]')).toHaveText('1…c5');
+  await expect(list.locator('[aria-current]')).toHaveAccessibleName('1…c5');
   const moves = await list.getByRole('button').allTextContents();
-  expect(moves).toEqual(['Start', 'e4', '1…c5', '2. Nf3', 'e5', 'Nf3']);
+  expect(moves).toEqual(['Start0:00', 'e40:01', '1…c50:11', '2. Nf30:12', 'e50:02', 'Nf30:03']);
 
   await emit({ gameId: main.id, ply: 3 });
-  await expect(list.locator('[aria-current]')).toHaveText('Nf3');
+  await expect(list.locator('[aria-current]')).toHaveAccessibleName('Nf3');
   await list.getByRole('button', { name: '1…c5', exact: true }).evaluate(button =>
     (button as HTMLButtonElement).click());
-  await expect(list.locator('[aria-current]')).toHaveText('1…c5');
+  await expect(list.locator('[aria-current]')).toHaveAccessibleName('1…c5');
   expect(errors).toEqual([]);
 });
 
 test('records board latency, warm engine restart and depth on the server CPU', async () => {
   await launch();
+  await context.serviceWorkers()[0].evaluate(() => chrome.storage.local.set({ 'cbv:explore-open': true }));
   const { page } = await panel(520, '?mock=1&ply=13&tickMs=6000');
   await expect(page.locator('#lines .pv')).toHaveCount(3);
-  await expect(page.locator('#video-list [aria-current]')).toHaveText('Qe7', { timeout: 9000 });
-  await expect(page.locator('#video-list [aria-current]')).toHaveText('Nc3', { timeout: 9000 });
+  await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Qe7', { timeout: 9000 });
+  await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Nc3', { timeout: 9000 });
   await page.locator('#details summary').click();
   const info = await page.evaluate(() => {
     const { metrics, depths } = (window as unknown as { cbvTest: { metrics: Metric[]; depths: Depth[] } }).cbvTest;
@@ -251,7 +312,7 @@ test('records board latency, warm engine restart and depth on the server CPU', a
     };
   });
   expect(info.isolated).toBe(true);
-  const pthreads = pthreadCount(page);
+  const pthreads = await pthreadCount();
   expect(pthreads).toBe(Number(info.threads));
   expect(info.depths).toHaveLength(2);
   expect(info.depths[1].depth2s).toBeGreaterThan(0);
@@ -275,8 +336,8 @@ test('runs the single-thread engine on a non-isolated extension page', async () 
     await expect(page.locator('#engine-version')).toHaveText(/Stockfish 17\.1/, { timeout: 15_000 });
     await expect(page.locator('#engine-threads')).toHaveText('1');
     await expect(page.locator('#lines .pv')).toHaveCount(3);
-    expect(pthreadCount(page)).toBe(0);
-    expect(page.workers().filter(worker => worker.url().includes('lite-single'))).toHaveLength(1);
+    expect(await pthreadCount()).toBe(0);
+    expect((await engineTargets()).filter(url => url.includes('lite-single'))).toHaveLength(1);
     expect(errors).toEqual([]);
   } finally {
     await context?.close();
@@ -347,6 +408,8 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.locator('#vision-status')).toHaveText('Video paused');
     await expect(first.locator('body')).toHaveAttribute('data-requested', /^\d+$/);
 
+    await page.getByRole('button', { name: 'Explore this position' }).click();
+    await expect(page.locator('#lines .pv')).toHaveCount(3);
     // Drive the board with pointer input and underpromote via the picker.
     const box = (await page.locator('cg-board').boundingBox())!;
     const x = box.x + box.width / 16;
@@ -355,10 +418,15 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.getByRole('group', { name: 'Promotion piece' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('group', { name: 'Promotion piece' })).toBeHidden();
-    await page.mouse.move(x, box.y + box.height * 3 / 16);
+    // Updating the evaluation card can move the board without resizing it.
+    await page.locator('.analysis-summary').evaluate(card => { (card as HTMLElement).style.marginBottom = '45px'; });
+    const dragBoard = (await page.locator('cg-board').boundingBox())!;
+    const file = dragBoard.x + dragBoard.width / 16;
+    await page.mouse.move(file, dragBoard.y + dragBoard.height * 3 / 16);
     await page.mouse.down();
-    await page.mouse.move(x, box.y + box.height / 16, { steps: 8 });
+    await page.mouse.move(file, dragBoard.y + dragBoard.height / 16, { steps: 8 });
     await page.mouse.up();
+    await expect(page.getByRole('group', { name: 'Promotion piece' })).toBeVisible();
     await page.getByRole('button', { name: 'Promote to rook' }).click();
     await expect(page.locator('#variation-tree [aria-current]')).toHaveText('a8=R+');
     await expect(page.locator('cg-board square.check')).toHaveCount(1);
@@ -379,6 +447,128 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await second.reload();
     await expect(second.locator('body')).toHaveAttribute('data-requested', /^\d+$/);
     expect(errors).toEqual([]);
+  } finally {
+    await context?.close();
+    await rm(extension, { recursive: true, force: true });
+  }
+});
+
+test('remembers the explore board choice in browser storage', async () => {
+  await launch();
+  const { page } = await panel(360, '?mock=1&ply=14&tickMs=9000');
+  const fold = page.getByRole('button', { name: 'Explore this position' });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click();
+  await expect(page.locator('cg-board')).toBeVisible();
+  await page.reload();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await fold.click();
+  await expect(page.locator('cg-board')).toBeHidden();
+  await page.reload();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('draws video arrows with the panel closed and previews only the live position', async () => {
+  await mkdir(artifacts, { recursive: true });
+  const extension = await mkdtemp(join(artifacts, 'video-overlay-'));
+  try {
+    await cp(resolve('dist'), extension, { recursive: true });
+    await writeFile(join(extension, 'vision.html'), '<!doctype html><title>Fixture vision</title>');
+    await launch(extension);
+    await context.route('https://www.youtube.com/**', route => route.fulfill({
+      contentType: 'text/html',
+      headers: { 'content-security-policy': "style-src 'none'; script-src 'none'" },
+      body: '<!doctype html><title>Video fixture</title><div id="movie_player"><video muted></video></div>',
+    }));
+    const video = await context.newPage();
+    await video.goto('https://www.youtube.com/watch?v=overlay');
+    await video.evaluate(async () => {
+      const player = document.getElementById('movie_player')!;
+      player.style.cssText = 'position:relative;width:320px;height:240px';
+      const video = player.querySelector('video')!;
+      video.style.cssText = 'width:100%;height:100%;object-fit:contain';
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 360;
+      canvas.getContext('2d')!.fillRect(0, 0, 640, 360);
+      video.srcObject = canvas.captureStream();
+      await video.play();
+      video.pause();
+    });
+    await expect.poll(() => video.frames().some(frame => frame.url() === `${origin}/vision.html`)).toBe(true);
+    const vision = video.frames().find(frame => frame.url() === `${origin}/vision.html`)!;
+    const worker = context.serviceWorkers()[0];
+    const tabId = await worker.evaluate(async () => (await chrome.tabs.query({ url: '*://*.youtube.com/*' }))[0].id!);
+    const startFen = new Chess().fen();
+    const snapshot: VisionSnapshot = {
+      type: 'cbv:vision-snapshot', tabId, videoId: 'overlay', state: 'paused',
+      boardRect: { x: 120, y: 20, width: 320, height: 320 },
+      current: { gameId: 'test', ply: 0 },
+      games: [{ id: 'test', startFen, startVideoTime: 0, moves: [], flipped: false }],
+      videoTime: 0,
+      perf: { boardMs: 1, classifyMs: 2, latencyMs: 100, pageMsPerSample: 1, samplesPerSecond: 4 },
+    };
+    const emit = (state: VisionSnapshot['state'] = 'paused', flipped = false) => vision.evaluate(async (data) => {
+      await chrome.runtime.sendMessage(data).catch(() => undefined);
+    }, { ...snapshot, state, games: [{ ...snapshot.games[0], flipped }] });
+    await emit();
+    await expect(video.locator('cbv-video-overlay')).toHaveCount(0);
+    await worker.evaluate(async () => chrome.storage.sync.set({
+      'cvo:settings': { arrowsOnVideo: true, videoArrowCount: 2, videoEvalBar: true },
+    }));
+    const cdp = await context.newCDPSession(video);
+    async function readOverlay() {
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      type Node = typeof root;
+      function find(node: Node, name: string): Node | undefined {
+        if (node.nodeName.toLowerCase() === name) return node;
+        return [...node.children ?? [], ...node.shadowRoots ?? []].map(child => find(child, name)).find(Boolean);
+      }
+      const host = find(root, 'cbv-video-overlay');
+      const shadow = host?.shadowRoots?.[0];
+      const surface = shadow && find(shadow, 'div');
+      const drawing = shadow && find(shadow, 'svg');
+      if (!host || !shadow || !surface || !drawing) return null;
+      const style = surface.attributes?.[surface.attributes.indexOf('style') + 1];
+      const lines = drawing.children?.flatMap(group => group.children ?? []).filter(node => node.nodeName === 'line');
+      return {
+        closed: shadow.shadowRootType === 'closed', visible: surface.attributes?.includes('data-visible'),
+        style, lines: lines?.length, first: lines?.at(-1)?.attributes?.slice(0, 4),
+        numbers: drawing.children?.flatMap(group => group.children ?? []).filter(node => node.nodeName === 'text').length,
+      };
+    }
+    await expect.poll(readOverlay, { timeout: 15_000 }).toMatchObject({
+      closed: true, visible: true, style: expect.stringMatching(/left: 60px; top: 40px/), lines: 2, numbers: 0,
+    });
+    const normal = (await readOverlay())!.first;
+    await emit('paused', true);
+    await expect.poll(async () => (await readOverlay())?.first).not.toEqual(normal);
+    await video.locator('#movie_player').evaluate(player => {
+      player.style.width = '640px';
+      player.style.height = '480px';
+    });
+    await expect.poll(readOverlay).toMatchObject({ style: expect.stringMatching(/left: 120px; top: 80px/) });
+    await emit('uncertain');
+    await expect.poll(async () => (await readOverlay())?.visible).toBe(false);
+
+    const { page: panelPage } = await panel(360);
+    await video.bringToFront();
+    await expect(panelPage.locator('#vision-status')).toHaveText('Waiting for video tracking');
+    await emit('tracking');
+    await expect(panelPage.locator('#vision-status')).toHaveText('Tracking the video');
+    await expect(panelPage.getByRole('button', { name: /^Engine line 1:/ })).toBeVisible();
+    await expect.poll(async () => (await readOverlay())?.visible).toBe(true);
+    await panelPage.getByRole('button', { name: /^Engine line 1:/ }).focus();
+    await expect.poll(async () => (await readOverlay())?.numbers).toBe(3);
+    await expect.poll(() => video.evaluate(() => [...document.fonts].some(font => font.family === 'CBV Nunito')))
+      .toBe(true);
+    await panelPage.getByRole('button', { name: 'Flip board' }).focus();
+    await expect.poll(async () => (await readOverlay())?.numbers).toBe(0);
+    await panelPage.getByRole('button', { name: /^Engine line 1:/ }).click();
+    await expect.poll(async () => (await readOverlay())?.visible).toBe(false);
+    await panelPage.close();
+    await expect.poll(async () => (await readOverlay())?.visible, { timeout: 12_000 }).toBe(true);
+    await cdp.detach();
   } finally {
     await context?.close();
     await rm(extension, { recursive: true, force: true });
