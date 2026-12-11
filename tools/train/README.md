@@ -239,7 +239,7 @@ time timeout 1800 nice -n 8 .venv/bin/python -u tools/train/generate_worker_trai
   --boards 1280 --seed 24619
 time timeout 1800 nice -n 8 node tools/train/worker-crops.mjs train
 time timeout 1800 nice -n 5 .venv/bin/python -u tools/train/worker_refit.py \
-  --threads 4 --checkpoint "$CBV_TRAIN_OUT/refit.pt" fit
+  --threads 4 --checkpoint "$CBV_TRAIN_OUT/refit.pt" fit --stop-after-epochs 2
 
 for mix in .30 .55 .80 1.00; do
   timeout 90 nice -n 8 .venv/bin/python tools/train/worker_refit.py \
@@ -290,8 +290,11 @@ For held-out evaluation, generate the same smoke and standard videos and
 time timeout 1800 nice -n 8 node tools/train/worker-crops.mjs smoke
 bash tools/train/worker-standard.sh
 bash tools/train/worker-standard.sh native
-timeout 900 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/baseline.onnx"
-CBV_VISION_TEST_MODEL="$CBV_TRAIN_OUT/refit-55.onnx" \
+time timeout 1800 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/baseline.onnx"
+time timeout 1800 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/linear-100.onnx"
+time timeout 900 node tools/train/speed.mjs "$CBV_TRAIN_OUT/baseline.onnx" \
+  "$CBV_TRAIN_OUT/linear-100.onnx"
+CBV_VISION_TEST_MODEL="$CBV_TRAIN_OUT/linear-100.onnx" \
   timeout 600 node test/vision-accuracy.mjs
 ```
 
@@ -314,9 +317,12 @@ at 1× and runs two at a time. Each shard and smoke invocation has its own
 timeout and log.
 
 ```bash
+cp "$CBV_TRAIN_OUT/baseline.onnx" public/models/piece-classifier.onnx
+git show 69bbef5:public/models/piece-classifier.json > public/models/piece-classifier.json
 bash tools/train/bench-round2.sh before smoke
 bash tools/train/bench-round2.sh before standard
-# Install the selected artifact and its metadata before the after run.
+cp "$CBV_TRAIN_OUT/linear-100.onnx" public/models/piece-classifier.onnx
+git show HEAD:public/models/piece-classifier.json > public/models/piece-classifier.json
 bash tools/train/bench-round2.sh after smoke
 bash tools/train/bench-round2.sh after standard
 ```
