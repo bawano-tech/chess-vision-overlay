@@ -24,6 +24,10 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(tiles.shape, (64, 1024))
         np.testing.assert_allclose(tiles[0], .299, atol=1e-6)
         np.testing.assert_array_equal(tiles[56], 0)
+        rgb_tiles = to_tiles(image, (0, 0, 256, 256), channels=3)
+        self.assertEqual(rgb_tiles.shape, (64, 3072))
+        np.testing.assert_array_equal(rgb_tiles[0, :1024], 1)
+        np.testing.assert_array_equal(rgb_tiles[0, 1024:], 0)
         board = chess.Board()
         self.assertEqual(LABELS[board_labels(board, False)[0]], "R")
         self.assertEqual(LABELS[board_labels(board, True)[0]], "r")
@@ -41,6 +45,23 @@ class PipelineTest(unittest.TestCase):
         with torch.inference_mode():
             actual = model(torch.from_numpy(pixels)).softmax(1).numpy()
         np.testing.assert_allclose(actual, expected, rtol=1e-4, atol=1e-5)
+
+
+    def test_colour_head_preserves_empty_and_piece_type_marginals(self):
+        from color_branch import ColorClassifier, ColorEvidence
+
+        torch.set_num_threads(1)
+        base = load_fenshot(OUT / "original.onnx").eval()
+        head = ColorEvidence().eval()
+        head.features[-1].bias.data.fill_(5)
+        model = ColorClassifier(base, head).eval()
+        rng = np.random.default_rng(42)
+        pixels = torch.from_numpy(rng.random((8, 3, 32, 32), dtype=np.float32))
+        with torch.inference_mode():
+            original = base(model.grayscale(pixels)).softmax(1)
+            corrected = model(pixels)
+        torch.testing.assert_close(original[:, :1], corrected[:, :1])
+        torch.testing.assert_close(original[:, 1:7] + original[:, 7:], corrected[:, 1:7] + corrected[:, 7:])
 
 
 if __name__ == "__main__":

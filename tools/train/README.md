@@ -13,6 +13,8 @@ export CBV_TRAIN_OUT="$PWD/tools/train/out"
 export CBV_BENCH_OUT="$CBV_TRAIN_OUT/bench"
 export PLAYWRIGHT_BROWSERS_PATH="$CBV_TRAIN_OUT/browsers"
 export OPENBLAS_NUM_THREADS=1
+export PIP_CACHE_DIR="$CBV_TRAIN_OUT/pip-cache"
+export npm_config_cache="$CBV_TRAIN_OUT/npm-cache"
 mkdir -p "$CBV_TRAIN_OUT"
 
 python3 -m venv .venv
@@ -66,7 +68,10 @@ ONNX Runtime Web before training.
 timeout 100 .venv/bin/python tools/train/test_pipeline.py
 time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
-  fit --epochs 2 --epoch-tiles 98304 --lr 0.00015
+  fit --epochs 2 --epoch-tiles 98304 --lr 0.00015 --cache-only
+time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
+  --threads 4 --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
+  fit --epochs 2 --stop-after-epochs 1 --epoch-tiles 98304 --lr 0.00015
 time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch compact --checkpoint "$CBV_TRAIN_OUT/compact.pt" \
   fit --epochs 5 --epoch-tiles 131072 --lr 0.0015
@@ -76,6 +81,36 @@ time timeout 90 .venv/bin/python tools/train/train.py \
 time timeout 90 .venv/bin/python tools/train/train.py \
   --arch compact --checkpoint "$CBV_TRAIN_OUT/compact.pt" \
   export --output "$CBV_TRAIN_OUT/compact.onnx"
+```
+
+## Colour correction and int8 candidates
+
+Colour correction keeps fenshot's probability of an empty square and its
+combined probability for each piece type. It learns a correction to the white
+versus black odds within each type. The RGB corpus uses a wider range of
+silver brightness on synthetic metal pieces drawn from the existing train
+sets. The classifier samples R, G and B on the same 32 × 32 bilinear grid
+used for luma, with input shape `[N, 3, 32, 32]`. Sparse inference reuses previous probabilities for squares outside the requested set.
+
+```bash
+time timeout 1800 nice -n 5 .venv/bin/python tools/train/corpus.py \
+  --boards 1600 --bench "$CBV_BENCH_OUT/tiles/train" --seed 9183 --channels 3
+time timeout 1800 nice -n 5 .venv/bin/python tools/train/color_branch.py \
+  --threads 2 --checkpoint "$CBV_TRAIN_OUT/color.pt" fit --train-tiles 48000 --epochs 6 --lr 0.0018
+time timeout 90 .venv/bin/python tools/train/color_branch.py \
+  --threads 1 --checkpoint "$CBV_TRAIN_OUT/color.pt" export --output "$CBV_TRAIN_OUT/color.onnx"
+```
+
+The int8 variant quantizes convolution operators in the original network with
+per-channel int8 weight scales and unsigned int8 activations. It calibrates
+on a fixed sample of 96 grayscale training boards.
+
+```bash
+timeout 1800 .venv/bin/pip install -r tools/train/requirements-quant.txt
+mkdir -p "$CBV_TRAIN_OUT/tmp"
+calibration_cpu=$(.venv/bin/python -c 'import os; print(min(os.sched_getaffinity(0)))')
+time TMPDIR="$CBV_TRAIN_OUT/tmp" timeout 240 nice -n 10 taskset -c "$calibration_cpu" \
+  .venv/bin/python tools/train/quantize.py --output "$CBV_TRAIN_OUT/original-int8.onnx"
 ```
 
 ## Held-out evaluation
@@ -119,13 +154,19 @@ timeout 60 node_modules/.bin/esbuild "$CBV_TRAIN_OUT/fenshot-eval-entry.ts" \
   --outfile="$CBV_TRAIN_OUT/fenshot-eval-bundle.mjs"
 time timeout 90 .venv/bin/python tools/train/prepare_eval.py fenshot \
   --fenshot-fixtures "$CBV_TRAIN_OUT/$upstream/packages/fenshot/tests/fixtures"
+time timeout 1800 nice -n 8 .venv/bin/python tools/train/prepare_eval.py --channels 3 \
+  --fenshot-fixtures "$CBV_TRAIN_OUT/$upstream/packages/fenshot/tests/fixtures" \
+  youtube tiles smoke standard fenshot
 ```
 
 ```bash
-time timeout 1800 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/original.onnx" \
-  "$CBV_TRAIN_OUT/tuned.onnx" "$CBV_TRAIN_OUT/compact.onnx" > "$CBV_TRAIN_OUT/accuracy.jsonl"
+for candidate in original tuned compact original-int8 color; do
+  time timeout 900 nice -n 8 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/$candidate.onnx" \
+    > "$CBV_TRAIN_OUT/accuracy-$candidate.jsonl"
+done
 time timeout 180 node tools/train/speed.mjs "$CBV_TRAIN_OUT/original.onnx" \
-  "$CBV_TRAIN_OUT/tuned.onnx" "$CBV_TRAIN_OUT/compact.onnx"
+  "$CBV_TRAIN_OUT/tuned.onnx" "$CBV_TRAIN_OUT/compact.onnx" \
+  "$CBV_TRAIN_OUT/original-int8.onnx" "$CBV_TRAIN_OUT/color.onnx"
 time timeout 180 node test/vision-accuracy.mjs
 time timeout 900 npm run bench -- --suite smoke
 ```

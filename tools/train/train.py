@@ -33,6 +33,10 @@ def generate_teacher(model, x, batch, path):
         for offset in range(0, len(x), batch):
             selection = slice(offset, offset + batch)
             logits[selection] = model(inputs(x, selection)).numpy()
+            step = offset // batch + 1
+            if step % 200 == 0:
+                print(f"Teacher batch {step}/{(len(x) + batch - 1) // batch} "
+                      f"({perf_counter() - start:.1f} s)", flush=True)
     temporary = path.with_suffix('.tmp.npy')
     np.save(temporary, logits)
     temporary.replace(path)
@@ -65,6 +69,9 @@ def train(args):
         target = load_fenshot(teacher_path).to(memory_format=torch.channels_last)
         generate_teacher(target, x, args.batch, logits_path)
         del target
+    if args.cache_only:
+        print(f"Teacher cache ready: {logits_path}", flush=True)
+        return
     logits = np.load(logits_path, mmap_mode="r")
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
@@ -73,7 +80,8 @@ def train(args):
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs * steps, eta_min=args.lr * .07)
     top_accuracy = -1
     print(f"{args.arch}: validation before training {evaluate(model, x_val, y_val, args.batch)}", flush=True)
-    for epoch in range(args.epochs):
+    completed_epochs = min(args.epochs, args.stop_after_epochs or args.epochs)
+    for epoch in range(completed_epochs):
         start = perf_counter()
         model.train()
         order = rng.permutation(train_tiles)[:epoch_tiles]
@@ -138,7 +146,9 @@ if __name__ == "__main__":
     fit.add_argument("--teacher", type=Path, help="Optional compatible fenshot ONNX teacher")
     fit.add_argument("--corpus", type=Path, default=OUT / "train.npz")
     fit.add_argument("--epochs", type=int, required=True)
+    fit.add_argument("--stop-after-epochs", type=int, help="Stop early without changing the learning-rate schedule")
     fit.add_argument("--epoch-tiles", type=int, help="Random tile budget per epoch")
+    fit.add_argument("--cache-only", action="store_true", help="Prepare reusable teacher targets and exit")
     fit.add_argument("--resume", type=Path, help="Start a new fitting phase from this checkpoint")
     fit.add_argument("--lr", type=float, required=True)
     fit.add_argument("--distil", type=float, default=.65)

@@ -48,7 +48,7 @@ def fetch_assets(extras):
                     dest.write_bytes(response.read())
 
 
-def to_tiles(image, rect):
+def to_tiles(image, rect, channels=1):
     """Match fenshot-tiles.ts pixel-center sampling and bottom-first row order."""
     x0, y0, x1, y1 = rect
     x = x0 + (np.arange(256) + .5) * (x1 - x0) / 256 - .5
@@ -59,6 +59,11 @@ def to_tiles(image, rect):
     xs = np.stack((fx, fx + 1)).clip(0, image.width - 1)
     ys = np.stack((fy, fy + 1)).clip(0, image.height - 1)
     wx, wy = x - fx, y - fy
+    if channels == 3:
+        top = rgb[ys[0, :, None], xs[0]] * (1 - wx[None, :, None]) + rgb[ys[0, :, None], xs[1]] * wx[None, :, None]
+        bottom = rgb[ys[1, :, None], xs[0]] * (1 - wx[None, :, None]) + rgb[ys[1, :, None], xs[1]] * wx[None, :, None]
+        color = top * (1 - wy[:, None, None]) + bottom * wy[:, None, None]
+        return (color.reshape(8, 32, 8, 32, 3)[::-1].transpose(0, 2, 4, 1, 3).reshape(64, 3072) / 255).astype(np.float32)
     top = (rgb[ys[0, :, None], xs[0]] @ LUMA) * (1 - wx) + (rgb[ys[0, :, None], xs[1]] @ LUMA) * wx
     bottom = (rgb[ys[1, :, None], xs[0]] @ LUMA) * (1 - wx) + (rgb[ys[1, :, None], xs[1]] @ LUMA) * wx
     gray = top * (1 - wy[:, None]) + bottom * wy[:, None]
@@ -89,7 +94,7 @@ def artwork(name, piece, size):
         return png.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
 
-def piece_variant(art, piece, material):
+def piece_variant(art, piece, material, bright_silver):
     if material == "original":
         return art
     gray = np.asarray(art.convert("L"), dtype=np.float32) / 255
@@ -97,7 +102,10 @@ def piece_variant(art, piece, material):
     if material == "flat":
         low, high = (30, 240) if piece.isupper() else (8, 80)
     elif material == "metal":
-        low, high = (82, 241) if piece.isupper() else (42, 171)
+        if piece.isupper():
+            low, high = 82, 241
+        else:
+            low, high = (100, 245) if bright_silver else (42, 171)
     else:
         low, high = (70, 228) if piece.isupper() else (16, 117)
     if material == "metal":
@@ -140,7 +148,7 @@ def decorate(image, rng, step, *, overlays=True):
             draw.text((step * (i + 1) - 2, step * 8 - 1), chr(97 + i), font=label, fill=color, anchor="rb")
 
 
-def render_synthetic(name, positions, rng, low_res):
+def render_synthetic(name, positions, rng, low_res, bright_silver=False):
     step = rng.randint(20, 50) if low_res else rng.choice((40, 48, 56, 64, 72))
     size = step * 8
     if rng.random() < .45:
@@ -168,7 +176,7 @@ def render_synthetic(name, positions, rng, low_res):
             continue
         row, col = divmod(index, 8)
         width = round(step * rng.uniform(.85, 1))
-        art = piece_variant(artwork(name, piece, width), piece, material)
+        art = piece_variant(artwork(name, piece, width), piece, material, bright_silver)
         x = round((col + .5) * step - width / 2)
         y = round((row + .5) * step - width / 2)
         image.paste(art, (x, y), art)
@@ -209,7 +217,7 @@ def h264(images, crf):
     return [Image.frombytes("RGB", images[0].size, decoded[i:i + stride]) for i in range(0, len(decoded), stride)]
 
 
-def generate(count, bench, extras, seed):
+def generate(count, bench, extras, seed, channels):
     names = training_sets(extras)
     rng = random.Random(seed)
     train_examples = []
@@ -220,7 +228,7 @@ def generate(count, bench, extras, seed):
                 raise ValueError(f"Training export contains held-out data: {record['board']}")
             train_examples.append(record)
     positions = [list(game.mainline()) for game in training_games()]
-    tiles = np.empty((count + len(train_examples), 64, 1024), dtype=np.uint8)
+    tiles = np.empty((count + len(train_examples), 64, channels * 1024), dtype=np.uint8)
     labels = np.empty((len(tiles), 64), dtype=np.uint8)
     styles = []
 
@@ -246,7 +254,7 @@ def generate(count, bench, extras, seed):
                     density = rng.uniform(.21, .67)
                     screen = [rng.choice(LABELS[1:]) if rng.random() < density else "1" for _ in range(64)]
                     labels[index] = np.array([LABELS.index(v) for v in screen]).reshape(8, 8)[::-1].flatten()
-                image = render_synthetic(name, screen, rng, rng.random() < .33)
+                image = render_synthetic(name, screen, rng, rng.random() < .33, channels == 3 and index % 2 == 0)
             styles.append(name)
             image = degrade(image, rng)
             images.append(image.resize((512, 512), Image.Resampling.BILINEAR) if compressed else image)
@@ -256,12 +264,15 @@ def generate(count, bench, extras, seed):
             size = image.width
             jitter = [rng.uniform(-.03, .03) * size / 8 for _ in range(4)]
             rect = jitter[0], jitter[1], size + jitter[2], size + jitter[3]
-            tiles[index] = np.rint(to_tiles(image, rect) * 255).astype(np.uint8)
+            tiles[index] = np.rint(to_tiles(image, rect, channels) * 255).astype(np.uint8)
         if offset % 480 == 0:
             print(f"Rendered {min(offset + 24, len(tiles))}/{len(tiles)}", flush=True)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT / "train.npz", tiles=tiles, labels=labels, styles=styles)
+    target = OUT / ("train-rgb.npz" if channels == 3 else "train.npz")
+    temporary = target.with_suffix(".tmp.npz")
+    np.savez(temporary, tiles=tiles, labels=labels, styles=styles)
+    temporary.replace(target)
     print(f"{len(tiles)} boards and {labels.size} tiles")
 
 
@@ -269,10 +280,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boards", type=int, default=3600)
     parser.add_argument("--bench", type=Path)
+    parser.add_argument("--channels", type=int, choices=(1, 3), default=1)
     parser.add_argument("--seed", type=int, default=9183)
     parser.add_argument("--extras", nargs="*", default=EXTRA_SETS)
     parser.add_argument("--fetch-only", action="store_true")
     args = parser.parse_args()
     fetch_assets(args.extras)
     if not args.fetch_only:
-        generate(args.boards, args.bench, args.extras, args.seed)
+        generate(args.boards, args.bench, args.extras, args.seed, args.channels)

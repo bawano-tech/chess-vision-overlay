@@ -13,8 +13,8 @@ from corpus import DATA, LUMA, OUT, ROOT, board_labels, to_tiles
 
 
 @contextmanager
-def dataset(name):
-    root = OUT / "eval"
+def dataset(name, channels):
+    root = OUT / ("eval-rgb" if channels == 3 else "eval")
     root.mkdir(exist_ok=True, parents=True)
     records = []
     pixels = root / f"{name}.f32"
@@ -22,7 +22,7 @@ def dataset(name):
     try:
         with temporary.open("wb") as file:
             def add(image, rect, fen, flipped, id, style=None):
-                to_tiles(image, rect).astype("<f4").tofile(file)
+                to_tiles(image, rect, channels).astype("<f4").tofile(file)
                 pieces = chess.Board(fen)
                 records.append(dict(id=id, labels=board_labels(pieces, flipped).tolist(), style=style))
             yield add
@@ -38,19 +38,19 @@ def corners(rect):
     return x, y, x + rect["width"], y + rect["height"]
 
 
-def youtube():
+def youtube(channels):
     path = ROOT / "test/fixtures/youtube"
-    with dataset("youtube") as add:
+    with dataset("youtube", channels) as add:
         for record in json.loads((path / "labels.json").read_text()):
             with Image.open(path / record["file"]) as image:
                 add(image, corners(record["rect"]), record["placement"], record["flipped"], record["file"])
 
 
-def bench_tiles(bench):
+def bench_tiles(bench, channels):
     path = bench / "tiles" / "test"
     config = json.loads((DATA / "piece-sets.json").read_text())
     held_out = {item["name"] for item in config["sets"] if item["split"] == "test"}
-    with dataset("bench-tiles") as add:
+    with dataset("bench-tiles", channels) as add:
         for line in (path / "labels.jsonl").read_text().splitlines():
             record = json.loads(line)
             if record["split"] != "test" or record["pieces"] not in held_out:
@@ -93,16 +93,16 @@ def video_frames(path, scenario, add):
                 ffmpeg.kill()
 
 
-def bench_videos(bench, suite):
+def bench_videos(bench, suite, channels):
     scenarios = json.loads((DATA / "scenarios.json").read_text())
-    with dataset(f"bench-{suite}") as add:
+    with dataset(f"bench-{suite}", channels) as add:
         for scenario in scenarios[suite]:
             video_frames(bench / "videos", scenario, add)
 
 
-def fenshot(root):
+def fenshot(root, channels):
     """Provide images for upstream's own detection and alignment arbitration."""
-    dest = OUT / "eval" / "fenshot"
+    dest = OUT / ("eval-rgb" if channels == 3 else "eval") / "fenshot"
     dest.mkdir(parents=True, exist_ok=True)
     records = json.loads((root / "testset-manifest.json").read_text())
     records["reddit-chrome-no-board.png"] = {"fen": None}
@@ -112,6 +112,8 @@ def fenshot(root):
             image.thumbnail((1600, 1600), Image.Resampling.BILINEAR)
             gray = np.asarray(image) @ LUMA
             gray.astype("<f4").tofile(dest / f"{name}.gray")
+            if channels == 3:
+                np.asarray(image).tofile(dest / f"{name}.rgb")
             info["width"], info["height"] = image.size
             if info["fen"]:
                 board = chess.Board(info["fen"])
@@ -122,18 +124,19 @@ def fenshot(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--channels", type=int, choices=(1, 3), default=1)
     parser.add_argument("--bench", type=Path, default=OUT / "bench")
     parser.add_argument("--fenshot-fixtures", type=Path)
     parser.add_argument("sources", nargs="+", choices=("youtube", "tiles", "standard", "smoke", "fenshot"))
     args = parser.parse_args()
     for source in args.sources:
         if source == "youtube":
-            youtube()
+            youtube(args.channels)
         elif source == "tiles":
-            bench_tiles(args.bench)
+            bench_tiles(args.bench, args.channels)
         elif source == "fenshot":
             if not args.fenshot_fixtures:
                 parser.error("--fenshot-fixtures is required for fenshot")
-            fenshot(args.fenshot_fixtures)
+            fenshot(args.fenshot_fixtures, args.channels)
         else:
-            bench_videos(args.bench, source)
+            bench_videos(args.bench, source, args.channels)

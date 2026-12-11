@@ -107,3 +107,6 @@ The five bench sets marked `test` are evaluation-only for this project.
 | setuptools | 78.1.0 | MIT | [Source](https://github.com/pypa/setuptools) |
 | SymPy | 1.14.0 | BSD-3-Clause | [Source](https://github.com/sympy/sympy) |
 | typing_extensions | 4.16.0 | PSF-2.0 | [Source](https://github.com/python/typing_extensions) |
+| ONNX Runtime (Python quantizer) | 1.24.1, training tools only | MIT | [Source](https://github.com/microsoft/onnxruntime/tree/v1.24.1) |
+| FlatBuffers (Python) | 25.2.10, training tools only | Apache-2.0 | [Source](https://github.com/google/flatbuffers/tree/v25.2.10) |
+| packaging | 25.0, training tools only | Apache-2.0 OR BSD-2-Clause | [Source](https://github.com/pypa/packaging/tree/25.0) |
