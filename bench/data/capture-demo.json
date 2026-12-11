@@ -1,0 +1,27 @@
+{
+  "name": "demo-replay",
+  "seed": 78461,
+  "canvas": [1920, 1080],
+  "duration": 48,
+  "fps": 30,
+  "crf": 18,
+  "pieces": "chessnut",
+  "theme": "lichess-brown",
+  "board": [88, 132, 864],
+  "coordinates": true,
+  "highlight": "yellow",
+  "cursor": false,
+  "facecam": false,
+  "panels": false,
+  "drag": false,
+  "premove": false,
+  "rapid": false,
+  "title": "Sicilian Defense",
+  "subtitle": "Game replay",
+  "gameIndex": 7,
+  "stopAfterPly": 13,
+  "segments": [
+    {"at": 0},
+    {"at": 1.8, "game": 0, "flipped": false, "skip": 5}
+  ]
+}
