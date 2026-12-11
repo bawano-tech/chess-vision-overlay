@@ -108,3 +108,23 @@ describe('game tracker', () => {
     expect(tracker.games[0].moves[0].san).toBe(moves[9].san);
   });
 });
+
+it('starts a new game when a short opening cuts back to the standard position', () => {
+  const tracker = new GameTracker();
+  tracker.read(reading(moves[0].before), 0);
+  tracker.read(reading(moves[0].after), 1);
+  tracker.read(reading(moves[1].after), 2);
+  expect(tracker.read(reading(moves[0].before), 20)).toBe(false);
+  expect(tracker.read(reading(moves[0].before), 20.125)).toBe(true);
+  expect(tracker.current).toEqual({ gameId: '2', ply: 0 });
+  expect(tracker.games[1].startVideoTime).toBe(20);
+});
+
+it('reports uncertainty when a piece disappears without a readable destination', () => {
+  const tracker = new GameTracker();
+  tracker.read(reading(moves[0].before), 0);
+  expect(tracker.read(reading('rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR'), 1)).toBe(false);
+  expect(tracker.current?.ply).toBe(0);
+  expect(tracker.read(reading(moves[0].after), 1.125)).toBe(true);
+  expect(tracker.current?.ply).toBe(1);
+});

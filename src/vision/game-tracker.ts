@@ -174,11 +174,12 @@ export class GameTracker {
           return true;
         }
       }
-      if (!this.seeking && fits(before)) {
+      const supportsUnchanged = fits(before) && before.every((tile, i) => evidence[i * CLASSES + tile] >= -3);
+      if (!this.seeking && supportsUnchanged) {
         this.pending = null;
         return true;
       }
-      if (!this.seeking && changed < MIN_JUMP_SQUARES) return false;
+      if (!this.seeking && changed < MIN_JUMP_SQUARES && placement !== START) return false;
       if (this.restore(placement, time, flipped, true)) return true;
     }
 
@@ -191,7 +192,7 @@ export class GameTracker {
       this.pending = { placement, time };
       return false;
     }
-    this.start(fen, this.pending?.time ?? time, flipped, placement !== START && !turnHint);
+    this.start(fen, this.pending?.time ?? time, flipped, placement !== START);
     this.pending = null;
     this.seeking = false;
     return true;
