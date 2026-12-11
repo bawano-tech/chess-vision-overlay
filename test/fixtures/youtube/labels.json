@@ -1,0 +1,242 @@
+[
+  {
+    "file": "test-agadmator-carlsen-niemann.webp",
+    "rect": {
+      "x": 126,
+      "y": 120,
+      "width": 544,
+      "height": 544
+    },
+    "flipped": false,
+    "placement": "rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-agadmator-carlsen-svidler.webp",
+    "rect": {
+      "x": 148,
+      "y": 119,
+      "width": 640,
+      "height": 640
+    },
+    "flipped": false,
+    "placement": "b3r3/2bq1pkp/3pn1pN/2p1p1Nn/2B1P3/3P2P1/1P1B1P1P/2Q1R1K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-agadmator-carlsen-svidler3.webp",
+    "rect": {
+      "x": 178,
+      "y": 128,
+      "width": 640,
+      "height": 640
+    },
+    "flipped": false,
+    "placement": "r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-agadmator-carlsen-svidler4.webp",
+    "rect": {
+      "x": 155,
+      "y": 160,
+      "width": 640,
+      "height": 640
+    },
+    "flipped": false,
+    "placement": "b2n1rk1/2pqbppp/3p1n2/1p2p3/4P3/1B1P1N2/1PPBNPPP/3Q1RK1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-agadmator-carlsen-svidler5.webp",
+    "rect": {
+      "x": 182,
+      "y": 146,
+      "width": 640,
+      "height": 640
+    },
+    "flipped": false,
+    "placement": "b2b1rk1/3q1ppp/3pnn2/1pp1pN2/4P3/1B1P1N2/1PPB1PPP/3Q1RK1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-agadmator-topalov-yagiz.webp",
+    "rect": {
+      "x": 305,
+      "y": 112,
+      "width": 927,
+      "height": 927
+    },
+    "flipped": false,
+    "placement": "4k3/1R6/p5p1/P3pp1p/8/1N6/1Pr3PP/6K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-candidates-nakamura2.webp",
+    "rect": {
+      "x": 183,
+      "y": 150,
+      "width": 484,
+      "height": 484
+    },
+    "flipped": false,
+    "placement": "r4rk1/p4ppp/bqp1pn2/8/4P3/2Q3PP/PP3PB1/RN1R2K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-carlsen-freestyle2.webp",
+    "rect": {
+      "x": 744,
+      "y": 81,
+      "width": 663,
+      "height": 663
+    },
+    "flipped": true,
+    "placement": "1r1k2r1/1bppppb1/3nq3/pp4P1/1P3Q2/1R1P4/P1P1NPP1/2BK1BR1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-carlsen-titled2.webp",
+    "rect": {
+      "x": 46,
+      "y": 115,
+      "width": 699,
+      "height": 699
+    },
+    "flipped": true,
+    "placement": "7r/6RP/6P1/8/8/p7/k7/6K1",
+    "labelSource": "Manual visual piece transcription, rotated from White-at-top. Rect from the four visible pixel boundaries."
+  },
+  {
+    "file": "test-carlsen-titled7.webp",
+    "rect": {
+      "x": 20,
+      "y": 89,
+      "width": 1052,
+      "height": 1052
+    },
+    "flipped": true,
+    "placement": "5r2/6k1/Q2p1qn1/2p1b1pp/4P3/2P3PP/1R3BB1/6K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-caruana-american.webp",
+    "rect": {
+      "x": 88,
+      "y": 144,
+      "width": 1123,
+      "height": 1123
+    },
+    "flipped": false,
+    "placement": "2r1k2r/pp2bppp/1qn1p3/2ppPn1P/3P4/2PQ1NP1/PP2NP2/R1B2RK1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-caruana-american4.webp",
+    "rect": {
+      "x": 67,
+      "y": 80,
+      "width": 775,
+      "height": 775
+    },
+    "flipped": false,
+    "placement": "r5k1/1R3pp1/P3p2p/3pP2P/1r1P4/2b1B1P1/R4P2/6K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-csquared-sindarov.webp",
+    "rect": {
+      "x": 761,
+      "y": 523,
+      "width": 535,
+      "height": 535
+    },
+    "flipped": false,
+    "placement": "8/4R1p1/1r2bpk1/4p2P/2p5/2N2P2/P3PK1P/8",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-eric-rosen.webp",
+    "rect": {
+      "x": 480,
+      "y": 91,
+      "width": 692,
+      "height": 692
+    },
+    "flipped": false,
+    "placement": "8/p7/8/1p1K4/8/8/k7/8",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-eric-rosen3.webp",
+    "rect": {
+      "x": 480,
+      "y": 108,
+      "width": 692,
+      "height": 692
+    },
+    "flipped": false,
+    "placement": "8/8/8/p7/1pk5/8/8/K7",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-freestyle-starting.webp",
+    "rect": {
+      "x": 280,
+      "y": 402,
+      "width": 455,
+      "height": 455
+    },
+    "flipped": false,
+    "placement": "rnbbknqr/pppppppp/8/8/8/8/PPPPPPPP/RNBBKNQR",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-grenke-carlsen-keymer.webp",
+    "rect": {
+      "x": 51,
+      "y": 68,
+      "width": 587,
+      "height": 587
+    },
+    "flipped": false,
+    "placement": "5Q2/1pq5/2pkrp2/3p4/8/6R1/PP4P1/6K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-grenke-dominguez.webp",
+    "rect": {
+      "x": 64,
+      "y": 199,
+      "width": 431,
+      "height": 431
+    },
+    "flipped": false,
+    "placement": "4r2k/pppq1r1p/4Np2/3n2Q1/5P2/8/PPP5/2KR3R",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-oro-aronian.webp",
+    "rect": {
+      "x": 728,
+      "y": 135,
+      "width": 537,
+      "height": 537
+    },
+    "flipped": true,
+    "placement": "1rr3k1/2qbbppp/2nppn2/1pp5/4PB2/1BPP1NNP/1P3PP1/R2QR1K1",
+    "labelSource": "chessray expectedFen and bbox"
+  },
+  {
+    "file": "test-take-take-take-magnus-freestyle-castle.webp",
+    "rect": {
+      "x": 985,
+      "y": 87,
+      "width": 931,
+      "height": 931
+    },
+    "flipped": false,
+    "placement": "4qrk1/p1Qn1pp1/1p1p1b1p/3b1N2/5PP1/1P1P3R/P7/B2B1K2",
+    "labelSource": "chessray expectedFen and bbox"
+  }
+]
