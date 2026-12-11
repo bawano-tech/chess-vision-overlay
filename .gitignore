@@ -5,3 +5,7 @@ dist/
 
 .npm-cache/
 .panel-artifacts/
+
+.venv/
+__pycache__/
+bench/out/

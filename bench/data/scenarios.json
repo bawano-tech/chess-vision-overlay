@@ -1,0 +1,1469 @@
+{
+  "smoke": [
+    {
+      "name": "smoke-01",
+      "seed": 805,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 30,
+      "fps": 30,
+      "crf": 23,
+      "pieces": "chessnut",
+      "theme": "lichess-brown",
+      "position": "left",
+      "board": [
+        24,
+        220,
+        280
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 8,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "smoke-02",
+      "seed": 806,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 30,
+      "fps": 30,
+      "crf": 24,
+      "pieces": "kiwen-suwi",
+      "theme": "lichess-blue",
+      "position": "center",
+      "board": [
+        360,
+        80,
+        560
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 11,
+          "flipped": true
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 17,
+          "game": 1,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "smoke-03",
+      "seed": 807,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 30,
+      "fps": 30,
+      "crf": 25,
+      "pieces": "mpchess",
+      "theme": "lichess-green",
+      "position": "right",
+      "board": [
+        1256,
+        220,
+        640
+      ],
+      "coordinates": false,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 14,
+          "flipped": false
+        },
+        {
+          "at": 14,
+          "game": 14,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "smoke-04",
+      "seed": 808,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 30,
+      "fps": 60,
+      "crf": 26,
+      "pieces": "firi",
+      "theme": "club-green",
+      "position": "corner",
+      "board": [
+        1020,
+        0,
+        900
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 17,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1063,
+          43,
+          814
+        ]
+      }
+    }
+  ],
+  "standard": [
+    {
+      "name": "standard-01",
+      "seed": 705,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 36,
+      "fps": 30,
+      "crf": 23,
+      "pieces": "chessnut",
+      "theme": "lichess-brown",
+      "position": "left",
+      "board": [
+        24,
+        220,
+        280
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 8,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-02",
+      "seed": 706,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 39,
+      "fps": 30,
+      "crf": 24,
+      "pieces": "kiwen-suwi",
+      "theme": "lichess-blue",
+      "position": "center",
+      "board": [
+        448,
+        168,
+        384
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 13,
+          "flipped": true
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 17,
+          "game": 1,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-03",
+      "seed": 707,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 42,
+      "fps": 30,
+      "crf": 25,
+      "pieces": "mpchess",
+      "theme": "lichess-green",
+      "position": "right",
+      "board": [
+        1416,
+        300,
+        480
+      ],
+      "coordinates": false,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 18,
+          "flipped": false
+        },
+        {
+          "at": 14,
+          "game": 18,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": false
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1439,
+          323,
+          434
+        ]
+      }
+    },
+    {
+      "name": "standard-04",
+      "seed": 708,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 45,
+      "fps": 60,
+      "crf": 26,
+      "pieces": "firi",
+      "theme": "club-green",
+      "position": "corner",
+      "board": [
+        720,
+        0,
+        560
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 23,
+          "flipped": true
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 24,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          746,
+          26,
+          507
+        ]
+      }
+    },
+    {
+      "name": "standard-05",
+      "seed": 709,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 48,
+      "fps": 30,
+      "crf": 27,
+      "pieces": "california",
+      "theme": "wood",
+      "position": "left",
+      "board": [
+        24,
+        40,
+        640
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": false,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 28,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-06",
+      "seed": 710,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 36,
+      "fps": 30,
+      "crf": 28,
+      "pieces": "chessnut",
+      "theme": "grey",
+      "position": "center",
+      "board": [
+        292,
+        12,
+        696
+      ],
+      "coordinates": false,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": false,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 33,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-07",
+      "seed": 711,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 39,
+      "fps": 30,
+      "crf": 29,
+      "pieces": "kiwen-suwi",
+      "theme": "purple",
+      "position": "right",
+      "board": [
+        1168,
+        176,
+        728
+      ],
+      "coordinates": true,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 6,
+          "flipped": false
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 14,
+          "game": 6,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1202,
+          210,
+          659
+        ]
+      }
+    },
+    {
+      "name": "standard-08",
+      "seed": 712,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 42,
+      "fps": 30,
+      "crf": 30,
+      "pieces": "mpchess",
+      "theme": "sand",
+      "position": "corner",
+      "board": [
+        1120,
+        0,
+        800
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 43,
+          "flipped": true
+        },
+        {
+          "at": 14,
+          "game": 43,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1158,
+          38,
+          724
+        ]
+      }
+    },
+    {
+      "name": "standard-09",
+      "seed": 713,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 45,
+      "fps": 30,
+      "crf": 31,
+      "pieces": "firi",
+      "theme": "rose",
+      "position": "left",
+      "board": [
+        24,
+        108,
+        864
+      ],
+      "coordinates": false,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 48,
+          "flipped": false
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 49,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-10",
+      "seed": 714,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 48,
+      "fps": 60,
+      "crf": 32,
+      "pieces": "california",
+      "theme": "teal",
+      "position": "center",
+      "board": [
+        510,
+        90,
+        900
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 53,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-11",
+      "seed": 715,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 36,
+      "fps": 30,
+      "crf": 23,
+      "pieces": "chessnut",
+      "theme": "lichess-brown",
+      "position": "right",
+      "board": [
+        1616,
+        400,
+        280
+      ],
+      "coordinates": true,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": false,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 58,
+          "flipped": false
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1629,
+          413,
+          253
+        ]
+      }
+    },
+    {
+      "name": "standard-12",
+      "seed": 716,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 39,
+      "fps": 30,
+      "crf": 24,
+      "pieces": "kiwen-suwi",
+      "theme": "lichess-blue",
+      "position": "corner",
+      "board": [
+        896,
+        0,
+        384
+      ],
+      "coordinates": false,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": false,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 63,
+          "flipped": true
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 20,
+          "game": 3,
+          "flipped": false
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          914,
+          18,
+          348
+        ]
+      }
+    },
+    {
+      "name": "standard-13",
+      "seed": 717,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 42,
+      "fps": 30,
+      "crf": 25,
+      "pieces": "mpchess",
+      "theme": "lichess-green",
+      "position": "left",
+      "board": [
+        24,
+        120,
+        480
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 68,
+          "flipped": false
+        },
+        {
+          "at": 14,
+          "game": 68,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-14",
+      "seed": 718,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 45,
+      "fps": 30,
+      "crf": 26,
+      "pieces": "firi",
+      "theme": "club-green",
+      "position": "center",
+      "board": [
+        360,
+        80,
+        560
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 73,
+          "flipped": true
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 74,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-15",
+      "seed": 719,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 48,
+      "fps": 30,
+      "crf": 27,
+      "pieces": "california",
+      "theme": "wood",
+      "position": "right",
+      "board": [
+        1256,
+        220,
+        640
+      ],
+      "coordinates": false,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 78,
+          "flipped": false
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1286,
+          250,
+          579
+        ]
+      }
+    },
+    {
+      "name": "standard-16",
+      "seed": 720,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 36,
+      "fps": 60,
+      "crf": 28,
+      "pieces": "chessnut",
+      "theme": "grey",
+      "position": "corner",
+      "board": [
+        584,
+        0,
+        696
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 83,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          617,
+          33,
+          630
+        ]
+      }
+    },
+    {
+      "name": "standard-17",
+      "seed": 721,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 39,
+      "fps": 30,
+      "crf": 29,
+      "pieces": "kiwen-suwi",
+      "theme": "purple",
+      "position": "left",
+      "board": [
+        24,
+        176,
+        728
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": false,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 0,
+          "flipped": false
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 17,
+          "game": 0,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-18",
+      "seed": 722,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 42,
+      "fps": 30,
+      "crf": 30,
+      "pieces": "mpchess",
+      "theme": "sand",
+      "position": "center",
+      "board": [
+        560,
+        140,
+        800
+      ],
+      "coordinates": false,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": false,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 93,
+          "flipped": true
+        },
+        {
+          "at": 14,
+          "game": 93,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-19",
+      "seed": 723,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 45,
+      "fps": 30,
+      "crf": 31,
+      "pieces": "firi",
+      "theme": "rose",
+      "position": "right",
+      "board": [
+        1032,
+        108,
+        864
+      ],
+      "coordinates": true,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 98,
+          "flipped": false
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 99,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1073,
+          149,
+          782
+        ]
+      }
+    },
+    {
+      "name": "standard-20",
+      "seed": 724,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 48,
+      "fps": 30,
+      "crf": 32,
+      "pieces": "california",
+      "theme": "teal",
+      "position": "corner",
+      "board": [
+        1020,
+        0,
+        900
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 103,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1063,
+          43,
+          814
+        ]
+      }
+    },
+    {
+      "name": "standard-21",
+      "seed": 725,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 36,
+      "fps": 30,
+      "crf": 23,
+      "pieces": "chessnut",
+      "theme": "lichess-brown",
+      "position": "left",
+      "board": [
+        24,
+        220,
+        280
+      ],
+      "coordinates": false,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 108,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-22",
+      "seed": 726,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 39,
+      "fps": 60,
+      "crf": 24,
+      "pieces": "kiwen-suwi",
+      "theme": "lichess-blue",
+      "position": "center",
+      "board": [
+        448,
+        168,
+        384
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 113,
+          "flipped": true
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 14,
+          "game": 5,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-23",
+      "seed": 727,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 42,
+      "fps": 30,
+      "crf": 25,
+      "pieces": "mpchess",
+      "theme": "lichess-green",
+      "position": "right",
+      "board": [
+        1416,
+        300,
+        480
+      ],
+      "coordinates": true,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": false,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 118,
+          "flipped": false
+        },
+        {
+          "at": 14,
+          "game": 118,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": false
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1439,
+          323,
+          434
+        ]
+      }
+    },
+    {
+      "name": "standard-24",
+      "seed": 728,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 45,
+      "fps": 30,
+      "crf": 26,
+      "pieces": "firi",
+      "theme": "club-green",
+      "position": "corner",
+      "board": [
+        720,
+        0,
+        560
+      ],
+      "coordinates": false,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": false,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 123,
+          "flipped": true
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 124,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          746,
+          26,
+          507
+        ]
+      }
+    },
+    {
+      "name": "standard-25",
+      "seed": 729,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 48,
+      "fps": 30,
+      "crf": 27,
+      "pieces": "california",
+      "theme": "wood",
+      "position": "left",
+      "board": [
+        24,
+        40,
+        640
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 128,
+          "flipped": false
+        }
+      ]
+    },
+    {
+      "name": "standard-26",
+      "seed": 730,
+      "canvas": [
+        1280,
+        720
+      ],
+      "duration": 36,
+      "fps": 30,
+      "crf": 28,
+      "pieces": "chessnut",
+      "theme": "grey",
+      "position": "center",
+      "board": [
+        292,
+        12,
+        696
+      ],
+      "coordinates": true,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 133,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-27",
+      "seed": 731,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 39,
+      "fps": 30,
+      "crf": 29,
+      "pieces": "kiwen-suwi",
+      "theme": "purple",
+      "position": "right",
+      "board": [
+        1168,
+        176,
+        728
+      ],
+      "coordinates": false,
+      "highlight": "amber",
+      "arrows": "red",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 2,
+          "flipped": false
+        },
+        {
+          "at": 12
+        },
+        {
+          "at": 20,
+          "game": 2,
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1202,
+          210,
+          659
+        ]
+      }
+    },
+    {
+      "name": "standard-28",
+      "seed": 732,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 42,
+      "fps": 60,
+      "crf": 30,
+      "pieces": "mpchess",
+      "theme": "sand",
+      "position": "corner",
+      "board": [
+        1120,
+        0,
+        800
+      ],
+      "coordinates": true,
+      "highlight": "pink",
+      "arrows": "blue",
+      "cursor": true,
+      "facecam": true,
+      "panels": true,
+      "drag": true,
+      "premove": false,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 143,
+          "flipped": true
+        },
+        {
+          "at": 14,
+          "game": 143,
+          "skip": 25,
+          "kind": "jump",
+          "flipped": true
+        }
+      ],
+      "layout": {
+        "at": 9,
+        "board": [
+          1158,
+          38,
+          724
+        ]
+      }
+    },
+    {
+      "name": "standard-29",
+      "seed": 733,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 45,
+      "fps": 30,
+      "crf": 31,
+      "pieces": "firi",
+      "theme": "rose",
+      "position": "left",
+      "board": [
+        24,
+        108,
+        864
+      ],
+      "coordinates": true,
+      "highlight": "yellow",
+      "arrows": "green",
+      "cursor": true,
+      "facecam": true,
+      "panels": false,
+      "drag": false,
+      "premove": true,
+      "rapid": true,
+      "segments": [
+        {
+          "at": 0,
+          "game": 148,
+          "flipped": false
+        },
+        {
+          "at": 15
+        },
+        {
+          "at": 25,
+          "game": 149,
+          "flipped": true
+        }
+      ]
+    },
+    {
+      "name": "standard-30",
+      "seed": 734,
+      "canvas": [
+        1920,
+        1080
+      ],
+      "duration": 48,
+      "fps": 30,
+      "crf": 32,
+      "pieces": "california",
+      "theme": "teal",
+      "position": "center",
+      "board": [
+        510,
+        90,
+        900
+      ],
+      "coordinates": false,
+      "highlight": "lime",
+      "arrows": "orange",
+      "cursor": true,
+      "facecam": false,
+      "panels": true,
+      "drag": true,
+      "premove": true,
+      "rapid": false,
+      "segments": [
+        {
+          "at": 0,
+          "game": 153,
+          "flipped": true
+        }
+      ]
+    }
+  ]
+}
