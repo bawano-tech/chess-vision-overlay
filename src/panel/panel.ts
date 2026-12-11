@@ -1,443 +1,287 @@
-import type { VisionPerformanceStats, VisionPipelineUpdate } from '../vision/pipeline';
-import { InteractiveBoard, type BoardOrientation } from '../board/interactive-board';
-import { StockfishEngine, type EvalResult } from '../engine/stockfish-worker';
-import { SettingsController } from './settings';
-import { saveSettings, type ExtensionSettings } from '../shared/settings';
-
-const STORAGE_KEY = 'cvo:lastVisionUpdate';
-const ANALYSIS_DEPTH = 20;
-
-type VisionUpdateMessage = { type: 'cvo:vision-update'; payload: VisionPipelineUpdate };
-type ShortcutCommand = 'pause-sync' | 'flip-board' | 'toggle-eval-bar' | 'toggle-best-move' | 'toggle-settings';
-type ShortcutMessage = { type: 'cvo:shortcut'; command: ShortcutCommand };
-
-class PanelController {
-  private readonly boardHost: HTMLElement;
-  private readonly moveHistoryElement: HTMLElement;
-  private readonly scoreElement: HTMLElement;
-  private readonly evalColumnElement: HTMLElement;
-  private readonly evalWhiteElement: HTMLElement;
-  private readonly evalBlackElement: HTMLElement;
-  private readonly evalMarkerElement: HTMLElement;
-  private readonly engineLinesElement: HTMLElement;
-  private readonly promptElement: HTMLElement;
-  private readonly syncToggleButton: HTMLButtonElement;
-  private readonly autoToggleButton: HTMLButtonElement;
-  private readonly nextUpdateButton: HTMLButtonElement;
-  private readonly flipButton: HTMLButtonElement;
-  private readonly clearNotesButton: HTMLButtonElement;
-  private readonly openSettingsButton: HTMLButtonElement;
-  private readonly acceptGameButton: HTMLButtonElement;
-  private readonly dismissGameButton: HTMLButtonElement;
-  private readonly performancePanel: HTMLElement;
-  private readonly performanceToggleButton: HTMLButtonElement;
-  private readonly performanceContent: HTMLElement;
-  private readonly performanceChevron: HTMLElement;
-  private readonly perfFpsElement: HTMLElement;
-  private readonly perfInferenceElement: HTMLElement;
-  private readonly perfEngineElement: HTMLElement;
-
-  private readonly board: InteractiveBoard;
-  private readonly engine = new StockfishEngine();
-  private readonly settingsController = new SettingsController({
-    onSettingsChanged: (settings) => {
-      this.applySettings(settings);
-    },
-  });
-
-  private orientation: BoardOrientation = 'white';
-  private syncEnabled = true;
-  private autoAdvance = true;
-  private showBestMoveArrow = true;
-
-  private lastFen = '8/8/8/8/8/8/8/8 w - - 0 1';
-  private pendingSyncUpdate: VisionPipelineUpdate | null = null;
-  private analysisGeneration = 0;
-  private lastBestMove: string | null = null;
-  private stockfishEvalMs = 0;
-  private latestVisionPerformance: VisionPerformanceStats | null = null;
-  private performanceExpanded = true;
-
-  constructor() {
-    this.boardHost = this.getById('board');
-    this.moveHistoryElement = this.getById('move-history');
-    this.scoreElement = this.getById('eval-score');
-    this.evalColumnElement = this.getById('eval-column');
-    this.evalWhiteElement = this.getById('eval-white');
-    this.evalBlackElement = this.getById('eval-black');
-    this.evalMarkerElement = this.getById('eval-marker');
-    this.engineLinesElement = this.getById('engine-lines');
-    this.promptElement = this.getById('new-game-prompt');
-    this.syncToggleButton = this.getById('sync-toggle') as HTMLButtonElement;
-    this.autoToggleButton = this.getById('auto-toggle') as HTMLButtonElement;
-    this.nextUpdateButton = this.getById('next-update') as HTMLButtonElement;
-    this.flipButton = this.getById('flip-board') as HTMLButtonElement;
-    this.clearNotesButton = this.getById('clear-notes') as HTMLButtonElement;
-    this.openSettingsButton = this.getById('open-settings') as HTMLButtonElement;
-    this.acceptGameButton = this.getById('accept-new-game') as HTMLButtonElement;
-    this.dismissGameButton = this.getById('dismiss-new-game') as HTMLButtonElement;
-    this.performancePanel = this.getById('performance-panel');
-    this.performanceToggleButton = this.getById('performance-toggle') as HTMLButtonElement;
-    this.performanceContent = this.getById('performance-content');
-    this.performanceChevron = this.getById('performance-chevron');
-    this.perfFpsElement = this.getById('perf-fps');
-    this.perfInferenceElement = this.getById('perf-inference');
-    this.perfEngineElement = this.getById('perf-engine');
-
-    this.board = new InteractiveBoard(this.boardHost, {
-      orientation: this.orientation,
-      onPositionChange: (fen) => {
-        this.lastFen = fen;
-        void this.analyzePosition(fen, 'Exploring position...');
-      },
-    });
-  }
-
-  async init(): Promise<void> {
-    this.bindControls();
-    this.engineLinesElement.textContent = 'Waiting for vision updates...';
-
-    const settings = await this.settingsController.init();
-    this.applySettings(settings);
-
-    void this.engine.init().catch((error) => {
-      console.error('[Panel] Stockfish init failed', error);
-      this.engineLinesElement.textContent = 'Engine failed to initialize.';
-    });
-
-    chrome.runtime.onMessage.addListener((message: unknown) => {
-      if (this.isVisionUpdateMessage(message)) {
-        this.onVisionUpdate(message.payload);
-      }
-
-      if (this.isShortcutMessage(message)) {
-        this.onShortcut(message.command);
-      }
-    });
-
-    await this.loadLastUpdate();
-    this.updatePerformanceStats();
-  }
-
-  private bindControls(): void {
-    this.syncToggleButton.addEventListener('click', () => {
-      this.setSyncEnabled(!this.syncEnabled);
-    });
-
-    this.autoToggleButton.addEventListener('click', () => {
-      this.setAutoAdvance(!this.autoAdvance);
-      void saveSettings({ autoSync: this.autoAdvance });
-    });
-
-    this.nextUpdateButton.addEventListener('click', () => {
-      if (!this.pendingSyncUpdate) {
-        return;
-      }
-      const update = this.pendingSyncUpdate;
-      this.pendingSyncUpdate = null;
-      this.applyVisionUpdate(update);
-    });
-
-    this.flipButton.addEventListener('click', () => {
-      this.toggleOrientation();
-    });
-
-    this.clearNotesButton.addEventListener('click', () => {
-      this.board.clearAnnotations();
-    });
-
-    this.openSettingsButton.addEventListener('click', () => {
-      this.settingsController.togglePanel();
-    });
-
-    this.performanceToggleButton.addEventListener('click', () => {
-      this.performanceExpanded = !this.performanceExpanded;
-      this.performanceContent.classList.toggle('hidden', !this.performanceExpanded);
-      this.performanceChevron.textContent = this.performanceExpanded ? '▾' : '▸';
-      this.performanceToggleButton.setAttribute('aria-expanded', String(this.performanceExpanded));
-    });
-
-    this.acceptGameButton.addEventListener('click', () => {
-      this.moveHistoryElement.textContent = '';
-      this.promptElement.classList.add('hidden');
-    });
-
-    this.dismissGameButton.addEventListener('click', () => {
-      this.promptElement.classList.add('hidden');
-    });
-
-    window.addEventListener('beforeunload', () => {
-      this.board.destroy();
-      this.engine.stop();
-    });
-  }
-
-  private applySettings(settings: ExtensionSettings): void {
-    this.board.setTheme(settings.boardTheme);
-    this.showBestMoveArrow = settings.showBestMoveArrow;
-    this.board.setEngineBestMove(this.showBestMoveArrow ? this.lastBestMove : null);
-
-    this.evalColumnElement.classList.toggle('hidden', !settings.showEvalBar);
-    this.performancePanel.classList.toggle('hidden', !settings.showPerformanceStats);
-
-    this.setAutoAdvance(settings.autoSync);
-
-    document.body.dataset.theme = settings.uiTheme;
-  }
-
-  private async loadLastUpdate(): Promise<void> {
-    const stored = await chrome.storage.local.get(STORAGE_KEY);
-    const maybeUpdate = stored[STORAGE_KEY] as unknown;
-
-    if (this.isVisionUpdate(maybeUpdate)) {
-      this.applyVisionUpdate(maybeUpdate);
-      return;
-    }
-
-    this.board.setPosition(this.lastFen);
-    await this.analyzePosition(this.lastFen, 'Analyzing initial board...');
-  }
-
-  private onVisionUpdate(update: VisionPipelineUpdate): void {
-    this.latestVisionPerformance = update.performance;
-    this.updatePerformanceStats();
-
-    if (!this.syncEnabled || !this.autoAdvance) {
-      this.pendingSyncUpdate = update;
-      this.engineLinesElement.textContent = this.syncEnabled
-        ? 'Update queued. Click "Apply Latest" to load it.'
-        : 'Sync paused. Resume sync or apply latest manually.';
-      return;
-    }
-
-    this.applyVisionUpdate(update);
-  }
-
-  private onShortcut(command: ShortcutCommand): void {
-    switch (command) {
-      case 'pause-sync':
-        this.setSyncEnabled(!this.syncEnabled);
-        break;
-      case 'flip-board':
-        this.toggleOrientation();
-        break;
-      case 'toggle-eval-bar':
-        void this.toggleBooleanSetting('showEvalBar');
-        break;
-      case 'toggle-best-move':
-        void this.toggleBooleanSetting('showBestMoveArrow');
-        break;
-      case 'toggle-settings':
-        this.settingsController.togglePanel();
-        break;
-      default:
-        break;
-    }
-  }
-
-  private setSyncEnabled(enabled: boolean): void {
-    this.syncEnabled = enabled;
-    this.syncToggleButton.textContent = this.syncEnabled ? 'Pause Sync' : 'Resume Sync';
-
-    if (this.syncEnabled && this.autoAdvance && this.pendingSyncUpdate) {
-      const update = this.pendingSyncUpdate;
-      this.pendingSyncUpdate = null;
-      this.applyVisionUpdate(update);
-    }
-  }
-
-  private setAutoAdvance(enabled: boolean): void {
-    this.autoAdvance = enabled;
-    this.autoToggleButton.textContent = this.autoAdvance ? 'Auto-Advance: On' : 'Auto-Advance: Off';
-
-    if (this.autoAdvance && this.syncEnabled && this.pendingSyncUpdate) {
-      const update = this.pendingSyncUpdate;
-      this.pendingSyncUpdate = null;
-      this.applyVisionUpdate(update);
-    }
-  }
-
-  private toggleOrientation(): void {
-    this.orientation = this.orientation === 'white' ? 'black' : 'white';
-    this.board.setOrientation(this.orientation);
-  }
-
-  private async toggleBooleanSetting<K extends keyof ExtensionSettings>(key: K): Promise<void> {
-    const current = this.settingsController.getSettings();
-    const value = current[key];
-
-    if (typeof value !== 'boolean') {
-      return;
-    }
-
-    await saveSettings({ [key]: !value } as Partial<ExtensionSettings>);
-  }
-
-  private applyVisionUpdate(update: VisionPipelineUpdate): void {
-    this.pendingSyncUpdate = null;
-    this.lastFen = update.fen;
-    this.board.setPosition(update.fen);
-
-    if (update.change !== 'no-change') {
-      const line = document.createElement('div');
-      line.textContent = `${new Date(update.timestamp).toLocaleTimeString()} - ${update.change}`;
-      this.moveHistoryElement.prepend(line);
-    }
-
-    if (update.change === 'new-game') {
-      this.promptElement.classList.remove('hidden');
-    }
-
-    void this.analyzePosition(update.fen, `Analyzing depth ${ANALYSIS_DEPTH}...`);
-  }
-
-  private async analyzePosition(fen: string, loadingText: string): Promise<void> {
-    this.analysisGeneration += 1;
-    const generation = this.analysisGeneration;
-
-    this.engine.cancelPending();
-    this.engineLinesElement.textContent = loadingText;
-
-    const startedAt = performance.now();
-
-    try {
-      const result = await this.engine.evaluate(fen, ANALYSIS_DEPTH);
-      if (generation !== this.analysisGeneration) {
-        return;
-      }
-
-      this.stockfishEvalMs = performance.now() - startedAt;
-      this.updatePerformanceStats();
-      this.renderEval(result);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        return;
-      }
-      console.error('[Panel] Analysis failed', error);
-      this.engineLinesElement.textContent = 'Engine analysis failed.';
-      this.lastBestMove = null;
-      this.board.setEngineBestMove(null);
-    }
-  }
-
-  private renderEval(result: EvalResult): void {
-    this.lastBestMove = result.bestMove;
-    this.scoreElement.textContent = this.formatScore(result);
-    this.updateEvalBar(result);
-    this.board.setEngineBestMove(this.showBestMoveArrow ? result.bestMove : null);
-
-    const lines = result.topLines.length > 0
-      ? result.topLines
-          .slice(0, 3)
-          .map((line) => `#${line.multipv} ${this.formatLineScore(line.scoreCp, line.mate)} ${line.pv.join(' ')}`)
-      : ['No PV lines returned.'];
-
-    this.engineLinesElement.textContent = lines.join('\n');
-  }
-
-  private updateEvalBar(result: EvalResult): void {
-    let whitePercent = 50;
-
-    if (result.mate !== null) {
-      whitePercent = result.mate > 0 ? 100 : 0;
-    } else {
-      const clamped = Math.max(-900, Math.min(900, result.score));
-      whitePercent = 50 + clamped / 18;
-    }
-
-    whitePercent = Math.max(0, Math.min(100, whitePercent));
-    const blackPercent = 100 - whitePercent;
-
-    this.evalWhiteElement.style.height = `${whitePercent}%`;
-    this.evalBlackElement.style.height = `${blackPercent}%`;
-    this.evalMarkerElement.style.top = `${blackPercent}%`;
-  }
-
-  private updatePerformanceStats(): void {
-    const fps = this.latestVisionPerformance?.fps ?? 0;
-    const inferenceMs = this.latestVisionPerformance?.processingMs ?? 0;
-
-    this.perfFpsElement.textContent = fps.toFixed(1);
-    this.perfInferenceElement.textContent = `${Math.round(inferenceMs)} ms`;
-    this.perfEngineElement.textContent = `${Math.round(this.stockfishEvalMs)} ms`;
-  }
-
-  private formatScore(result: EvalResult): string {
-    if (result.mate !== null) {
-      return result.mate > 0 ? `M${result.mate}` : `-M${Math.abs(result.mate)}`;
-    }
-
-    const score = result.score / 100;
-    const sign = score > 0 ? '+' : '';
-    return `${sign}${score.toFixed(1)}`;
-  }
-
-  private formatLineScore(scoreCp: number | null, mate: number | null): string {
-    if (mate !== null) {
-      return mate > 0 ? `M${mate}` : `-M${Math.abs(mate)}`;
-    }
-
-    if (scoreCp === null) {
-      return '0.0';
-    }
-
-    const score = scoreCp / 100;
-    const sign = score > 0 ? '+' : '';
-    return `${sign}${score.toFixed(1)}`;
-  }
-
-  private getById(id: string): HTMLElement {
-    const element = document.getElementById(id);
-    if (!element) {
-      throw new Error(`Missing required element: ${id}`);
-    }
-    return element;
-  }
-
-  private isVisionUpdateMessage(value: unknown): value is VisionUpdateMessage {
-    if (!value || typeof value !== 'object') {
-      return false;
-    }
-    const message = value as { type?: string; payload?: unknown };
-    return message.type === 'cvo:vision-update' && this.isVisionUpdate(message.payload);
-  }
-
-  private isShortcutMessage(value: unknown): value is ShortcutMessage {
-    if (!value || typeof value !== 'object') {
-      return false;
-    }
-
-    const message = value as { type?: string; command?: string };
-    if (message.type !== 'cvo:shortcut') {
-      return false;
-    }
-
-    return (
-      message.command === 'pause-sync' ||
-      message.command === 'flip-board' ||
-      message.command === 'toggle-eval-bar' ||
-      message.command === 'toggle-best-move' ||
-      message.command === 'toggle-settings'
-    );
-  }
-
-  private isVisionUpdate(value: unknown): value is VisionPipelineUpdate {
-    if (!value || typeof value !== 'object') {
-      return false;
-    }
-
-    const update = value as Partial<VisionPipelineUpdate>;
-    return (
-      typeof update.fen === 'string' &&
-      typeof update.timestamp === 'number' &&
-      (update.change === 'no-change' || update.change === 'move' || update.change === 'new-game') &&
-      !!update.boardRegion &&
-      typeof update.boardRegion.x === 'number' &&
-      typeof update.boardRegion.y === 'number' &&
-      typeof update.boardRegion.width === 'number' &&
-      typeof update.boardRegion.height === 'number'
-    );
+import { InteractiveBoard } from '../board/interactive-board';
+import { StockfishEngine, type EngineStatus } from '../engine/stockfish-worker';
+import type { EngineInfo } from '../engine/uci';
+import type { VideoCommand, VisionSnapshot } from '../shared/contracts';
+import { DEFAULT_SETTINGS, type ExtensionSettings } from '../shared/settings';
+import { readPosition, sanLine } from './chess';
+import { EngineView, type RenderedLine } from './engine-view';
+import { MovesView } from './moves-view';
+import { PanelSession } from './session';
+import { bindSettings } from './settings';
+import { connectVideoTab } from './tabs';
+import './panel.css';
+
+const labels: Record<VisionSnapshot['state'], string> = {
+  idle: 'Waiting for a video',
+  searching: 'Looking for a board',
+  tracking: 'Tracking the video',
+  uncertain: 'Checking the position',
+  ad: 'Waiting for the ad to finish',
+  paused: 'Video paused',
+};
+
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+const session = new PanelSession();
+const workspace = element('workspace');
+const boardHost = element('board');
+const picker = element('promotion');
+const status = element('vision-status');
+const mode = element('mode');
+const flip = element<HTMLButtonElement>('flip');
+const back = element<HTMLButtonElement>('back');
+const previous = element<HTMLButtonElement>('previous');
+const next = element<HTMLButtonElement>('next');
+const games = element<HTMLSelectElement>('games');
+const details = element<HTMLDetailsElement>('details');
+const boardRow = element('board-row');
+const settingsForm = element<HTMLFormElement>('settings');
+const settingsToggle = element('settings-toggle');
+
+let settings = DEFAULT_SETTINGS;
+let board: InteractiveBoard | null = null;
+let engine: StockfishEngine | null = null;
+let engineStatus: EngineStatus | undefined;
+let positionKey: string | null = null;
+let currentFen = '';
+let currentPosition: ReturnType<typeof readPosition>;
+let engineLines: RenderedLine[] = [];
+let flipOverride: boolean | null = null;
+let videoIdentity: string | null = null;
+let gameId: string | undefined;
+let hasTab = false;
+let send: (command: VideoCommand) => void = () => undefined;
+
+const args = new URLSearchParams(location.search);
+const mock = args.get('mock') === '1';
+
+function metric(name: string, ms: number): void {
+  if (mock) {
+    window.dispatchEvent(new CustomEvent('cbv:panel-metric', {
+      detail: { name, ms, fen: currentFen, time: performance.now() },
+    }));
   }
 }
 
-void new PanelController().init();
+const engineView = new EngineView(uci => board?.previewMove(uci), play);
+const movesView = new MovesView(
+  element('video'), games, element('video-list'), element('variations'), element('variation-tree'),
+  (id, ply) => { session.seek(id, ply, send); render(); },
+  node => { session.selectNode(node); render(); },
+);
+
+function play(uci: string[]): void {
+  const before = session.node;
+  session.play(uci);
+  if (before === session.node && currentFen) board?.update(currentFen, before?.uci);
+  render();
+}
+
+function backToVideo(): void {
+  session.backToVideo();
+  render();
+}
+
+function navigate(direction: -1 | 1): void {
+  if (board?.cancelPromotion()) return;
+  session.navigate(direction);
+  render();
+}
+
+function orient(): void {
+  const flipped = flipOverride ?? session.game?.flipped ?? false;
+  board?.orient(flipped);
+  flip.setAttribute('aria-pressed', String(flipped));
+  element('eval-bar').dataset.flipped = String(flipped);
+}
+
+function renderArrows(): void {
+  const seen = new Set<string>();
+  const arrows: { uci: string; rank: number }[] = [];
+  if (settings.showBestMoveArrow) {
+    for (const { info, moves } of engineLines) {
+      const uci = moves[0]?.uci;
+      if (!uci || seen.has(uci.slice(0, 4))) continue;
+      seen.add(uci.slice(0, 4));
+      arrows.push({ uci, rank: info.multipv });
+    }
+  }
+  board?.setEngineMoves(arrows);
+}
+
+function analysisNote(): string {
+  if (engineStatus?.state === 'unavailable') return 'Stockfish unavailable';
+  if (!engineStatus || engineStatus.state === 'starting') return 'Starting Stockfish';
+  return 'Analysing position';
+}
+
+function renderEngineStatus(nextStatus: EngineStatus): void {
+  engineStatus = nextStatus;
+  element('engine-version').textContent = nextStatus.state === 'ready' ? nextStatus.version : analysisNote();
+  element('engine-threads').textContent = nextStatus.state === 'ready' ? String(nextStatus.threads) : '—';
+  engineView.setNote(analysisNote());
+}
+
+function ensureEngine(): StockfishEngine {
+  engine ??= new StockfishEngine(
+    { threads: settings.engineThreads, hash: settings.engineHash, lines: settings.engineLines },
+    renderEngineStatus,
+    (lines: EngineInfo[]) => {
+      engineLines = lines.map(info => ({ info, moves: sanLine(currentFen, info.pv) }));
+      engineView.update(engineLines, currentPosition?.turn === 'black');
+      renderArrows();
+      if (mock) window.dispatchEvent(new CustomEvent('cbv:panel-depth', { detail: {
+        fen: currentFen, depth: lines[0]?.depth, time: performance.now(),
+      } }));
+    },
+    ms => metric('first-engine-info', ms),
+    ms => metric('engine-restart', ms),
+  );
+  return engine;
+}
+
+function resetAnalysis(): void {
+  engineLines = [];
+  renderArrows();
+  const position = currentPosition;
+  const over = position?.isEnd();
+  if (position && over) {
+    const mate = position.isCheckmate();
+    const whiteWins = position.turn === 'black';
+    engineView.reset(mate ? 'Checkmate' : 'Drawn position', {
+      text: mate ? (whiteWins ? 'M0' : '-M0') : '0.00',
+      whitePercent: mate ? (whiteWins ? 100 : 0) : 50,
+    });
+  } else {
+    engineView.reset(position ? analysisNote() : 'Position unavailable');
+  }
+  if (position && !over) ensureEngine().setPosition(currentFen);
+  else engine?.setPosition(null);
+}
+
+function render(receivedAt?: number): void {
+  const { snapshot, node, exploring } = session;
+  const identity = snapshot ? JSON.stringify([snapshot.tabId, snapshot.videoId]) : null;
+  const displayedGame = session.game?.id;
+  const contextChanged = videoIdentity !== identity || gameId !== displayedGame;
+  if (contextChanged) {
+    flipOverride = null;
+    board?.clearDrawings();
+  }
+  videoIdentity = identity;
+  gameId = displayedGame;
+  const statusLabel = snapshot ? labels[snapshot.state] : hasTab ? 'Waiting for video tracking' : 'No YouTube video tab';
+  if (status.textContent !== statusLabel) status.textContent = statusLabel;
+  mode.hidden = !node;
+  mode.dataset.exploring = String(exploring);
+  mode.textContent = exploring ? 'Exploring' : 'Live';
+  workspace.hidden = !node;
+  element('empty').hidden = Boolean(node);
+  element('empty-title').textContent = snapshot ? 'Waiting for a position' : 'Open a YouTube chess video';
+  flip.disabled = !node;
+  back.disabled = !exploring;
+  previous.disabled = !node || (!node.parent && node.ply === 0);
+  next.disabled = !node || (!node.continuation && (Boolean(node.parent) || node.ply >= (session.game?.moves.length ?? 0)));
+
+  const key = node ? JSON.stringify([identity, node.gameId, node.ply, node.fen, node.uci]) : null;
+  if (key !== positionKey) {
+    positionKey = key;
+    const changedFen = currentFen !== (node?.fen ?? '');
+    currentFen = node?.fen ?? '';
+    currentPosition = readPosition(currentFen);
+    element('turn').textContent = currentPosition ? (currentPosition.turn === 'white' ? 'White to move' : 'Black to move') : '';
+    if (node) {
+      board ??= new InteractiveBoard(boardHost, picker, uci => play([uci]));
+      board.update(currentFen, node.uci);
+      if (receivedAt !== undefined && mock) {
+        const fen = currentFen;
+        requestAnimationFrame(() => { if (fen === currentFen) metric('snapshot-to-board', performance.now() - receivedAt); });
+      }
+    } else {
+      board?.update('');
+    }
+    if (changedFen) resetAnalysis();
+  }
+  orient();
+  movesView.update(session);
+  if (details.open) renderDetails();
+}
+
+function renderDetails(): void {
+  const perf = session.snapshot?.perf;
+  element('samples').textContent = perf ? `${perf.samplesPerSecond.toFixed(1)}/s` : '—';
+  element('latency').textContent = perf ? `${Math.round(perf.latencyMs)} ms` : '—';
+}
+
+function receive(snapshot: VisionSnapshot): void {
+  const receivedAt = performance.now();
+  session.receive(snapshot);
+  render(receivedAt);
+}
+
+function applySettings(value: ExtensionSettings): void {
+  const reconfigureEngine = value.engineThreads !== settings.engineThreads ||
+    value.engineHash !== settings.engineHash || value.engineLines !== settings.engineLines;
+  settings = value;
+  document.documentElement.dataset.theme = value.uiTheme;
+  boardHost.dataset.board = value.boardTheme;
+  boardHost.dataset.pieces = value.pieceSet;
+  boardRow.dataset.eval = String(value.showEvalBar);
+  element('eval-bar').hidden = !value.showEvalBar;
+  if (reconfigureEngine && engine) {
+    engine.destroy();
+    engine = null;
+    engineStatus = undefined;
+    resetAnalysis();
+  } else {
+    renderArrows();
+  }
+}
+
+element('isolation').textContent = self.crossOriginIsolated ? 'Yes' : 'No';
+details.addEventListener('toggle', renderDetails);
+previous.addEventListener('click', () => navigate(-1));
+next.addEventListener('click', () => navigate(1));
+back.addEventListener('click', backToVideo);
+games.addEventListener('change', () => { session.selectGame(games.value); render(); });
+flip.addEventListener('click', () => {
+  flipOverride = !(flipOverride ?? session.game?.flipped ?? false);
+  orient();
+});
+settingsToggle.addEventListener('click', () => {
+  settingsForm.hidden = !settingsForm.hidden;
+  settingsToggle.setAttribute('aria-expanded', String(!settingsForm.hidden));
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && board?.cancelPromotion()) return;
+  if (event.altKey || event.ctrlKey || event.metaKey ||
+      (event.target as HTMLElement).closest('input,select,textarea,[contenteditable="true"]')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    navigate(event.key === 'ArrowLeft' ? -1 : 1);
+  } else if (event.key.toLowerCase() === 'b' && session.exploring) {
+    event.preventDefault();
+    backToVideo();
+  }
+});
+
+applySettings(settings);
+void bindSettings(settingsForm, applySettings).catch(error => console.warn('Panel settings', error));
+
+if (mock) {
+  void import('./dev/mock-vision').then(({ startMockVision }) => {
+    send = startMockVision(receive, {
+      tickMs: Math.max(100, Number(args.get('tickMs')) || 1800),
+      startPly: Math.floor(Number(args.get('ply')) || 0),
+    });
+  });
+} else {
+  void connectVideoTab(tab => {
+    hasTab = tab;
+    if (tab) ensureEngine().warmup();
+    session.reset();
+    render();
+  }, receive).then(command => { send = command; }).catch(error => console.warn('Video tab', error));
+}

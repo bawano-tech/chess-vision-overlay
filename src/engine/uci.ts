@@ -1,0 +1,69 @@
+export type Bound = 'lowerbound' | 'upperbound';
+export interface EngineInfo {
+  depth: number;
+  multipv: number;
+  nps: number;
+  score: { type: 'cp' | 'mate'; value: number; bound: Bound | null };
+  pv: string[];
+}
+
+export function parseInfo(line: string): EngineInfo | null {
+  if (!line.startsWith('info ') || line.startsWith('info string ')) return null;
+  const depth = line.match(/\bdepth (\d+)/)?.[1];
+  const score = line.match(/\bscore (cp|mate) (-?\d+)(?: (lowerbound|upperbound))?/);
+  const pv = line.match(/\bpv ((?:[a-h][1-8][a-h][1-8][qrbn]? ?)+)$/)?.[1];
+  if (!depth || !score || !pv) return null;
+  return {
+    depth: Number(depth),
+    multipv: Number(line.match(/\bmultipv (\d+)/)?.[1] ?? 1),
+    nps: Number(line.match(/\bnps (\d+)/)?.[1] ?? 0),
+    score: { type: score[1] as 'cp' | 'mate', value: Number(score[2]), bound: (score[3] as Bound) ?? null },
+    pv: pv.trim().split(' '),
+  };
+}
+
+// A stopped UCI search can still send info. Its bestmove marks the end of
+// the stream, and ordered Worker messages let us start the successor there.
+export class UciSearch {
+  private desired: string | null = null;
+  private running = false;
+  private draining = false;
+
+  constructor(
+    private readonly send: (command: string) => void,
+    private readonly onInfo: (info: EngineInfo) => void,
+  ) {}
+
+  setPosition(fen: string | null): void {
+    this.desired = fen;
+    if (this.running) {
+      if (!this.draining) {
+        this.draining = true;
+        this.send('stop');
+      }
+    } else {
+      this.start();
+    }
+  }
+
+  receive(line: string): void {
+    if (!this.running) return;
+    if (line.startsWith('bestmove ')) {
+      this.running = false;
+      if (this.draining) {
+        this.draining = false;
+        this.start();
+      }
+    } else if (!this.draining) {
+      const info = parseInfo(line);
+      if (info) this.onInfo(info);
+    }
+  }
+
+  private start(): void {
+    if (!this.desired) return;
+    this.running = true;
+    this.send(`position fen ${this.desired}`);
+    this.send('go infinite');
+  }
+}
