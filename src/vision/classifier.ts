@@ -1,6 +1,6 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import { PIECE_CLASSES } from '../shared/contracts';
-import { extractTiles, rgbaToGray } from './fenshot-tiles';
+import { extractRgbTiles, extractTiles, rgbaToGray } from './fenshot-tiles';
 
 export interface SquareClassifier {
   readonly tileSize: number;
@@ -22,6 +22,7 @@ interface Metadata {
   batch: 64;
   classOrder: string;
   bottomFirst?: boolean;
+  sampling?: 'bilinear32';
 }
 
 const contractOrder = PIECE_CLASSES.map((piece) => piece ?? '1').join('');
@@ -82,8 +83,20 @@ function readBoard(board: ImageBitmap | ImageData): ImageData {
   return ctx.getImageData(0, 0, board.width, board.height);
 }
 
+function inputShape(meta: Metadata, batch: number): number[] {
+  const side = meta.tileSize;
+  if (meta.layout === 'flat') return [batch, side * side];
+  if (meta.layout === 'NCHW') return [batch, meta.channels, side, side];
+  return [batch, side, side, meta.channels];
+}
+
 function prepareInput(board: ImageData, meta: Metadata): Float32Array {
   if (meta.layout === 'flat') return fenshotInput(board);
+  if (meta.sampling === 'bilinear32') {
+    const order = Array.from({ length: 64 }, (_, square) =>
+      meta.bottomFirst ? (7 - (square >> 3)) * 8 + (square & 7) : square);
+    return extractRgbTiles(board, order);
+  }
   const { tileSize: tile, channels, layout, mean, std, bottomFirst } = meta;
   const side = tile * 8;
   const canvas = new OffscreenCanvas(board.width, board.height);
@@ -130,6 +143,9 @@ export class OnnxSquareClassifier implements IncrementalSquareClassifier {
       !['flat', 'NCHW', 'NHWC'].includes(meta.layout) || ![1, 3].includes(meta.channels) ||
       [...meta.classOrder].sort().join('') !== [...contractOrder].sort().join('') ||
       meta.mean.length !== meta.channels || meta.std.length !== meta.channels ||
+      (meta.sampling !== undefined && (meta.sampling !== 'bilinear32' || meta.tileSize !== 32 ||
+        meta.channels !== 3 || meta.layout !== 'NCHW' || meta.mean.some(value => value !== 0) ||
+        meta.std.some(value => value !== 1))) ||
       !meta.mean.every(Number.isFinite) || !meta.std.every((value) => Number.isFinite(value) && value > 0) ||
       (meta.layout === 'flat' && (meta.tileSize !== 32 || meta.channels !== 1 || !meta.bottomFirst ||
         meta.mean[0] !== 0 || meta.std[0] !== 1))) {
@@ -147,11 +163,13 @@ export class OnnxSquareClassifier implements IncrementalSquareClassifier {
   }
 
   async classifyChanged(board: ImageData, squares: readonly number[], previous?: Float32Array): Promise<Float32Array> {
-    if (!previous || squares.length > 24 || this.metadata.layout !== 'flat') return this.classify(board);
+    const meta = this.metadata;
+    const rgb = meta.sampling === 'bilinear32';
+    if (!previous || squares.length > 24 || (meta.layout !== 'flat' && !rgb)) return this.classify(board);
     if (!squares.length) return previous;
     const out = previous.slice();
-    const meta = this.metadata;
-    const input = new Tensor('float32', fenshotInputForSquares(board, squares), [squares.length, 1024]);
+    const pixels = rgb ? extractRgbTiles(board, squares) : fenshotInputForSquares(board, squares);
+    const input = new Tensor('float32', pixels, inputShape(meta, squares.length));
     const raw = await this.infer(input);
     if (raw.length !== squares.length * 13) throw new Error('Invalid sparse classifier output');
     const indices = [...contractOrder].map((piece) => meta.classOrder.indexOf(piece));
@@ -178,10 +196,7 @@ export class OnnxSquareClassifier implements IncrementalSquareClassifier {
 
   async classify(board: ImageBitmap | ImageData): Promise<Float32Array> {
     const meta = this.metadata;
-    const side = meta.tileSize;
-    const shape = meta.layout === 'flat' ? [64, side * side] :
-      meta.layout === 'NCHW' ? [64, meta.channels, side, side] : [64, side, side, meta.channels];
-    const input = new Tensor('float32', prepareInput(readBoard(board), meta), shape);
+    const input = new Tensor('float32', prepareInput(readBoard(board), meta), inputShape(meta, 64));
     return toContractProbabilities(await this.infer(input), meta.classOrder, !!meta.bottomFirst);
   }
 }

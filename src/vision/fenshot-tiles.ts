@@ -84,3 +84,43 @@ export function rgbaToGray(rgba: Uint8ClampedArray, width: number, height: numbe
   }
   return { data, width, height };
 }
+
+/** Extract channel-first RGB tiles in the supplied physical square order. */
+export function extractRgbTiles(
+  { data, width, height }: ImageData, squares: readonly number[],
+): Float32Array {
+  const axis = (length: number) => Array.from({ length: BOARD_PX }, (_, index) => {
+    const source = ((index + 0.5) * length) / BOARD_PX - 0.5;
+    const floor = Math.floor(source);
+    return {
+      low: Math.max(0, floor),
+      high: Math.min(length - 1, floor + 1),
+      fraction: source - floor,
+    };
+  });
+  const xs = axis(width);
+  const ys = axis(height);
+  const output = new Float32Array(squares.length * 3 * TILE_INPUT_SIZE);
+  squares.forEach((square, tile) => {
+    const firstX = (square & 7) * TILE_PX;
+    const firstY = (square >> 3) * TILE_PX;
+    const offset = tile * 3 * TILE_INPUT_SIZE;
+    for (let y = 0; y < TILE_PX; y++) {
+      const row = ys[firstY + y];
+      for (let x = 0; x < TILE_PX; x++) {
+        const col = xs[firstX + x];
+        const leftTop = (row.low * width + col.low) * 4;
+        const rightTop = (row.low * width + col.high) * 4;
+        const leftBottom = (row.high * width + col.low) * 4;
+        const rightBottom = (row.high * width + col.high) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const top = data[leftTop + channel] * (1 - col.fraction) + data[rightTop + channel] * col.fraction;
+          const bottom = data[leftBottom + channel] * (1 - col.fraction) + data[rightBottom + channel] * col.fraction;
+          output[offset + channel * TILE_INPUT_SIZE + y * TILE_PX + x] =
+            (top * (1 - row.fraction) + bottom * row.fraction) / 255;
+        }
+      }
+    }
+  });
+  return output;
+}
