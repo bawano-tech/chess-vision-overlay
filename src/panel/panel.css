@@ -62,6 +62,7 @@ svg { flex-shrink: 0; }
   padding: 10px 12px 12px; margin-bottom: 10px;
   border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface);
 }
+#evaluation[data-pending], #eval-bar[data-pending] { opacity: .55; }
 #evaluation { display: block; font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
 .eval-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--subtle); font-size: 12px; font-weight: 600; }
 .explore { overflow: clip; }

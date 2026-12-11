@@ -259,17 +259,20 @@ test('shows tracked analysis lines under their branch moves and follows returns 
   const games = page.getByLabel('Video game');
   const list = page.locator('#video-list');
   const worker = context.serviceWorkers()[0];
-  const emit = (current: NonNullable<VisionSnapshot['current']>) => worker.evaluate(async ({ current, games }) => {
+  const emit = (current: VisionSnapshot['current']) => worker.evaluate(async ({ current, games }) => {
     const [active] = await chrome.tabs.query({ active: true, url: 'https://www.youtube.com/*' });
     const snapshot: VisionSnapshot = {
-      type: 'cbv:vision-snapshot', tabId: active.id!, videoId: 'side-lines', games, current,
-      state: 'paused', boardRect: null, videoTime: 50,
+      type: 'cbv:vision-snapshot', tabId: active.id!, videoId: 'side-lines', games: current ? games : [], current,
+      state: 'tracking', boardRect: { x: 0, y: 0, width: 400, height: 400 }, videoTime: 50,
       perf: { boardMs: 1, classifyMs: 2, latencyMs: 100, pageMsPerSample: 1, samplesPerSecond: 4 },
     };
     await chrome.runtime.sendMessage(snapshot).catch(() => undefined);
   }, { current, games: [main, line] });
 
+  await emit(null);
+  await expect(page.locator('#vision-status')).toHaveText('Reading the board', { timeout: 5000 });
   await emit({ gameId: line.id, ply: 1 });
+  await expect(page.locator('#vision-status')).toHaveText('Tracking the video');
   await expect(list.getByText('Line after 1. e4', { exact: true })).toBeVisible();
   await expect(games.locator('option')).toHaveText(['Game 1']);
   await expect(games).toHaveValue(main.id);
@@ -279,9 +282,19 @@ test('shows tracked analysis lines under their branch moves and follows returns 
 
   await emit({ gameId: main.id, ply: 3 });
   await expect(list.locator('[aria-current]')).toHaveAccessibleName('Nf3');
-  await list.getByRole('button', { name: '1…c5', exact: true }).evaluate(button =>
-    (button as HTMLButtonElement).click());
+  const score = page.locator('#evaluation');
+  await expect(score).not.toHaveText('—');
+  const pending = await list.getByRole('button', { name: '1…c5', exact: true }).evaluate(button => {
+    const evaluation = document.querySelector<HTMLElement>('#evaluation')!;
+    const previous = evaluation.textContent;
+    (button as HTMLButtonElement).click();
+    return { previous, displayed: evaluation.textContent, opacity: getComputedStyle(evaluation).opacity };
+  });
+  expect(pending.displayed).toBe(pending.previous);
+  expect(Number(pending.opacity)).toBeLessThan(1);
   await expect(list.locator('[aria-current]')).toHaveAccessibleName('1…c5');
+  await expect(score).toHaveCSS('opacity', '1');
+  await expect(score).not.toHaveText('—');
   expect(errors).toEqual([]);
 });
 
