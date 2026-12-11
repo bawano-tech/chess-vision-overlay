@@ -2,11 +2,13 @@
   "input": "tiles",
   "output": "probs",
   "tileSize": 32,
-  "channels": 1,
-  "layout": "flat",
-  "mean": [0],
-  "std": [1],
+  "channels": 3,
+  "layout": "NCHW",
+  "mean": [0, 0, 0],
+  "std": [1, 1, 1],
   "batch": 64,
   "classOrder": "1KQRBNPkqrbnp",
-  "bottomFirst": true
+  "bottomFirst": true,
+  "sampling": "bilinear32",
+  "modelRevision": "cbv-color-mixed-int8-v1"
 }

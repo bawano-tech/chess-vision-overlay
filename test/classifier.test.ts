@@ -39,3 +39,20 @@ it('gathers sparse model input in physical square order, including the bottom ra
     ...full.slice(46 * 1024, 47 * 1024),
   ]));
 });
+
+it('samples RGB tiles in channel-first layout with the same physical square and bilinear grid', async () => {
+  const { extractRgbTiles } = await import('../src/vision/fenshot-tiles');
+  const size = 512;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = size / 2; y < size; y++) {
+    for (let x = 0; x < size; x++) data[(y * size + x) * 4] = 100;
+  }
+  data[((size - 2) * size + 62) * 4 + 1] = 200;
+  data[2] = 255;
+  const rgb = extractRgbTiles({ data, width: size, height: size } as ImageData, [56, 0]);
+  expect(rgb).toHaveLength(2 * 3 * 1024);
+  expect(rgb[0]).toBeCloseTo(100 / 255, 6);
+  expect(rgb[1024 + 1023]).toBeCloseTo(50 / 255, 6);
+  expect(rgb[2 * 1024]).toBe(0);
+  expect(rgb[5 * 1024]).toBeCloseTo(.25, 6);
+});

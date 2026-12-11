@@ -1,6 +1,7 @@
 """Export N labelled boards and their 64 RGB square tiles per board."""
 import argparse
 import json
+from pathlib import Path
 import random
 import re
 
@@ -19,10 +20,10 @@ def piece_classes():
     return json.loads("[" + classes.replace("'", '"').strip().rstrip(",") + "]")
 
 
-def export(split, count, seed, tile_size):
+def export(split, count, seed, tile_size, games_path=DATA / "games.pgn"):
     config = json.loads((DATA / "piece-sets.json").read_text())
     pieces = [item["name"] for item in config["sets"] if item["split"] == split]
-    games = list(load_games(DATA / "games.pgn"))
+    games = list(load_games(games_path))
     labels = piece_classes()
     rng = random.Random(seed)
     root = OUT / "tiles" / split
@@ -55,8 +56,9 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=["train", "test"], required=True)
     parser.add_argument("--n", type=int, required=True, help="Number of board samples (64 tiles each)")
     parser.add_argument("--seed", type=int, default=4823)
+    parser.add_argument("--games", type=Path, default=DATA / "games.pgn")
     parser.add_argument("--tile-size", type=int, default=64)
     args = parser.parse_args()
     if args.n < 1 or args.tile_size < 1:
         parser.error("--n and --tile-size must be positive")
-    export(args.split, args.n, args.seed, args.tile_size)
+    export(args.split, args.n, args.seed, args.tile_size, args.games)
