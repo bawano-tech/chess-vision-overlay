@@ -172,7 +172,7 @@ def upload_copy(headers, hook):
     paragraphs.extend([
         "Chess Board Vision is a free, open-source Chrome extension that reads chess boards "
         "in recorded YouTube videos.",
-        "Pieces: Chessnut by Alexis Luengas, Apache License 2.0.\n"
+        "Chessnut pieces by Alexis Luengas are licensed under Apache License 2.0.\n"
         f"{CHESSNUT_SOURCE}\nhttps://www.apache.org/licenses/LICENSE-2.0",
         "Made by SMJ Dynamics · smj.dev",
     ])
