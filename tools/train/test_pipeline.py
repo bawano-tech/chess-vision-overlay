@@ -1,0 +1,47 @@
+"""Regression checks for the held-out split and model input contract."""
+import subprocess
+import unittest
+
+import chess
+import numpy as np
+from PIL import Image
+
+from corpus import LABELS, OUT, ROOT, training_sets, board_labels, to_tiles
+from models import load_fenshot
+import torch
+
+
+class PipelineTest(unittest.TestCase):
+    def test_explicit_extra_set_allowlist_cannot_include_bench_test_sets(self):
+        with self.assertRaises(ValueError):
+            training_sets(["firi"])
+        self.assertIn("totoy", training_sets(["totoy"]))
+
+    def test_tile_pixels_and_fen_labels_share_screen_order(self):
+        image = Image.new("RGB", (256, 256))
+        image.paste((255, 0, 0), (0, 224, 32, 256))
+        tiles = to_tiles(image, (0, 0, 256, 256))
+        self.assertEqual(tiles.shape, (64, 1024))
+        np.testing.assert_allclose(tiles[0], .299, atol=1e-6)
+        np.testing.assert_array_equal(tiles[56], 0)
+        board = chess.Board()
+        self.assertEqual(LABELS[board_labels(board, False)[0]], "R")
+        self.assertEqual(LABELS[board_labels(board, True)[0]], "r")
+
+    def test_checkpoint_matches_fenshot(self):
+        torch.set_num_threads(1)
+        model_path = OUT / "original.onnx"
+        pixels = np.random.default_rng(42).random((64, 1024), dtype=np.float32)
+        result = subprocess.run(
+            ["node", str(ROOT / "tools/train/parity.mjs"), str(model_path)],
+            input=pixels.tobytes(), stdout=subprocess.PIPE, check=True, timeout=60,
+        )
+        expected = np.frombuffer(result.stdout, dtype=np.float32).reshape(64, 13)
+        model = load_fenshot(model_path).eval()
+        with torch.inference_mode():
+            actual = model(torch.from_numpy(pixels)).softmax(1).numpy()
+        np.testing.assert_allclose(actual, expected, rtol=1e-4, atol=1e-5)
+
+
+if __name__ == "__main__":
+    unittest.main()
