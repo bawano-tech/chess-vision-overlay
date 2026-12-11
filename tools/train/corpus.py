@@ -94,7 +94,7 @@ def artwork(name, piece, size):
         return png.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
 
-def piece_variant(art, piece, material, bright_silver):
+def piece_variant(art, piece, material, bright_silver, metal_gold=None):
     if material == "original":
         return art
     gray = np.asarray(art.convert("L"), dtype=np.float32) / 255
@@ -102,7 +102,9 @@ def piece_variant(art, piece, material, bright_silver):
     if material == "flat":
         low, high = (30, 240) if piece.isupper() else (8, 80)
     elif material == "metal":
-        if piece.isupper():
+        if metal_gold is not None:
+            low, high = (118, 250) if piece.isupper() else (43, 210)
+        elif piece.isupper():
             low, high = 82, 241
         else:
             low, high = (100, 245) if bright_silver else (42, 171)
@@ -113,7 +115,11 @@ def piece_variant(art, piece, material, bright_silver):
         bevel = np.sin((xx * .8 + yy) * 13) * .19 + .51
         gray = .53 * gray + bevel
     gray = np.clip(low + gray * (high - low), 0, 255)
-    red, green, blue = (1.1, .95, .62) if material == "metal" and piece.isupper() else (.96, 1, 1.04)
+    if metal_gold is not None:
+        warm = piece.isupper() == metal_gold
+        red, green, blue = (1.13, 1.04, .47) if warm else (.99, 1, 1.03)
+    else:
+        red, green, blue = (1.1, .95, .62) if material == "metal" and piece.isupper() else (.96, 1, 1.04)
     return Image.fromarray(np.stack((gray * red, gray * green, gray * blue, alpha), -1).clip(0, 255).astype(np.uint8))
 
 
@@ -148,7 +154,7 @@ def decorate(image, rng, step, *, overlays=True):
             draw.text((step * (i + 1) - 2, step * 8 - 1), chr(97 + i), font=label, fill=color, anchor="rb")
 
 
-def render_synthetic(name, positions, rng, low_res, bright_silver=False):
+def render_synthetic(name, positions, rng, low_res, bright_silver=False, mixed_metals=False):
     step = rng.randint(20, 50) if low_res else rng.choice((40, 48, 56, 64, 72))
     size = step * 8
     if rng.random() < .45:
@@ -171,12 +177,16 @@ def render_synthetic(name, positions, rng, low_res, bright_silver=False):
             row, col = divmod(square, 8)
             draw.rectangle((col * step, row * step, (col + 1) * step - 1, (row + 1) * step - 1), fill=highlight)
     material = rng.choice(("metal", "flat", "tinted")) if rng.random() < .34 else "original"
+    metal_gold = None
+    if mixed_metals and rng.random() < .52:
+        material = "metal"
+        metal_gold = rng.random() < .5
     for index, piece in enumerate(positions):
         if piece == "1":
             continue
         row, col = divmod(index, 8)
         width = round(step * rng.uniform(.85, 1))
-        art = piece_variant(artwork(name, piece, width), piece, material, bright_silver)
+        art = piece_variant(artwork(name, piece, width), piece, material, bright_silver, metal_gold)
         x = round((col + .5) * step - width / 2)
         y = round((row + .5) * step - width / 2)
         image.paste(art, (x, y), art)
@@ -217,7 +227,7 @@ def h264(images, crf):
     return [Image.frombytes("RGB", images[0].size, decoded[i:i + stride]) for i in range(0, len(decoded), stride)]
 
 
-def generate(count, bench, extras, seed, channels):
+def generate(count, bench, extras, seed, channels, target, mixed_metals):
     names = training_sets(extras)
     rng = random.Random(seed)
     train_examples = []
@@ -254,7 +264,8 @@ def generate(count, bench, extras, seed, channels):
                     density = rng.uniform(.21, .67)
                     screen = [rng.choice(LABELS[1:]) if rng.random() < density else "1" for _ in range(64)]
                     labels[index] = np.array([LABELS.index(v) for v in screen]).reshape(8, 8)[::-1].flatten()
-                image = render_synthetic(name, screen, rng, rng.random() < .33, channels == 3 and index % 2 == 0)
+                image = render_synthetic(name, screen, rng, rng.random() < .33,
+                                         channels == 3 and index % 2 == 0, mixed_metals)
             styles.append(name)
             image = degrade(image, rng)
             images.append(image.resize((512, 512), Image.Resampling.BILINEAR) if compressed else image)
@@ -269,7 +280,7 @@ def generate(count, bench, extras, seed, channels):
             print(f"Rendered {min(offset + 24, len(tiles))}/{len(tiles)}", flush=True)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    target = OUT / ("train-rgb.npz" if channels == 3 else "train.npz")
+    target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp.npz")
     np.savez(temporary, tiles=tiles, labels=labels, styles=styles)
     temporary.replace(target)
@@ -280,11 +291,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--boards", type=int, default=3600)
     parser.add_argument("--bench", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--mix-metal-colors", action="store_true")
     parser.add_argument("--channels", type=int, choices=(1, 3), default=1)
     parser.add_argument("--seed", type=int, default=9183)
     parser.add_argument("--extras", nargs="*", default=EXTRA_SETS)
     parser.add_argument("--fetch-only", action="store_true")
     args = parser.parse_args()
+    if args.mix_metal_colors and args.channels != 3:
+        parser.error("--mix-metal-colors requires RGB")
     fetch_assets(args.extras)
     if not args.fetch_only:
-        generate(args.boards, args.bench, args.extras, args.seed, args.channels)
+        target = args.output or OUT / ("train-rgb.npz" if args.channels == 3 else "train.npz")
+        generate(args.boards, args.bench, args.extras, args.seed, args.channels, target, args.mix_metal_colors)

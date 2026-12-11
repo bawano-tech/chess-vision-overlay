@@ -1,10 +1,11 @@
 # Piece-classifier training
 
 Run from the worktree root on Linux with Python 3.12, Node 24, FFmpeg with
-libx264, and libcairo. The extension contract is a dynamic batch of 32 × 32
-luma tiles in `[0, 1]`, row-major within each tile, and bottom rank first
-across a board. Output is a 13-class softmax in fenshot's `1KQRBNPkqrbnp`
-order. The extension normally batches 64 tiles and can classify a subset.
+libx264, and libcairo. Models take a dynamic batch of 32 × 32 tiles in
+`[0, 1]`, row-major within each channel and bottom rank first across a
+board. The baseline uses grayscale and the shipped variant uses channel-first
+RGB. Output is a 13-class softmax in fenshot's `1KQRBNPkqrbnp` order.
+The extension normally batches 64 tiles and can classify a subset.
 
 ## Setup
 
@@ -74,7 +75,7 @@ time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   fit --epochs 2 --stop-after-epochs 1 --epoch-tiles 98304 --lr 0.00015
 time timeout 1800 nice -n 5 .venv/bin/python tools/train/train.py \
   --threads 4 --arch compact --checkpoint "$CBV_TRAIN_OUT/compact.pt" \
-  fit --epochs 5 --epoch-tiles 131072 --lr 0.0015
+  fit --epochs 5 --stop-after-epochs 4 --epoch-tiles 131072 --lr 0.0015
 time timeout 90 .venv/bin/python tools/train/train.py \
   --arch fenshot --checkpoint "$CBV_TRAIN_OUT/tuned.pt" \
   export --output "$CBV_TRAIN_OUT/tuned.onnx"
@@ -99,6 +100,17 @@ time timeout 1800 nice -n 5 .venv/bin/python tools/train/color_branch.py \
   --threads 2 --checkpoint "$CBV_TRAIN_OUT/color.pt" fit --train-tiles 48000 --epochs 6 --lr 0.0018
 time timeout 90 .venv/bin/python tools/train/color_branch.py \
   --threads 1 --checkpoint "$CBV_TRAIN_OUT/color.pt" export --output "$CBV_TRAIN_OUT/color.onnx"
+
+# Try both light/dark assignments of the two metallic finishes.
+time timeout 1200 nice -n 5 .venv/bin/python tools/train/corpus.py \
+  --boards 840 --bench "$CBV_BENCH_OUT/tiles/train" --seed 6182 --channels 3 \
+  --mix-metal-colors --output "$CBV_TRAIN_OUT/train-rgb-mixed.npz"
+time timeout 1200 nice -n 5 .venv/bin/python tools/train/color_branch.py \
+  --threads 2 --checkpoint "$CBV_TRAIN_OUT/color-mixed.pt" fit \
+  --corpus "$CBV_TRAIN_OUT/train-rgb-mixed.npz" --train-tiles 48000 --epochs 6 --lr 0.0018
+time timeout 90 .venv/bin/python tools/train/color_branch.py \
+  --threads 1 --checkpoint "$CBV_TRAIN_OUT/color-mixed.pt" \
+  export --output "$CBV_TRAIN_OUT/color-mixed.onnx"
 ```
 
 The int8 variant quantizes convolution operators in the original network with
@@ -111,6 +123,12 @@ mkdir -p "$CBV_TRAIN_OUT/tmp"
 calibration_cpu=$(.venv/bin/python -c 'import os; print(min(os.sched_getaffinity(0)))')
 time TMPDIR="$CBV_TRAIN_OUT/tmp" timeout 240 nice -n 10 taskset -c "$calibration_cpu" \
   .venv/bin/python tools/train/quantize.py --output "$CBV_TRAIN_OUT/original-int8.onnx"
+time TMPDIR="$CBV_TRAIN_OUT/tmp" timeout 240 nice -n 10 taskset -c "$calibration_cpu" \
+  .venv/bin/python tools/train/quantize.py --conv-index 1 --output "$CBV_TRAIN_OUT/middle-int8.onnx"
+time TMPDIR="$CBV_TRAIN_OUT/tmp" timeout 240 nice -n 10 taskset -c "$calibration_cpu" \
+  .venv/bin/python tools/train/quantize.py --model "$CBV_TRAIN_OUT/color-mixed.onnx" \
+  --corpus "$CBV_TRAIN_OUT/train-rgb-mixed.npz" --conv-index 1 \
+  --output "$CBV_TRAIN_OUT/color-mixed-int8.onnx"
 ```
 
 ## Held-out evaluation
@@ -160,13 +178,14 @@ time timeout 1800 nice -n 8 .venv/bin/python tools/train/prepare_eval.py --chann
 ```
 
 ```bash
-for candidate in original tuned compact original-int8 color; do
+for candidate in original tuned compact original-int8 middle-int8 color color-mixed color-mixed-int8; do
   time timeout 900 nice -n 8 node tools/train/evaluate.mjs "$CBV_TRAIN_OUT/$candidate.onnx" \
     > "$CBV_TRAIN_OUT/accuracy-$candidate.jsonl"
 done
-time timeout 180 node tools/train/speed.mjs "$CBV_TRAIN_OUT/original.onnx" \
+time timeout 300 taskset -c 4 node tools/train/speed.mjs "$CBV_TRAIN_OUT/original.onnx" \
   "$CBV_TRAIN_OUT/tuned.onnx" "$CBV_TRAIN_OUT/compact.onnx" \
-  "$CBV_TRAIN_OUT/original-int8.onnx" "$CBV_TRAIN_OUT/color.onnx"
+  "$CBV_TRAIN_OUT/original-int8.onnx" "$CBV_TRAIN_OUT/middle-int8.onnx" \
+  "$CBV_TRAIN_OUT/color.onnx" "$CBV_TRAIN_OUT/color-mixed.onnx" "$CBV_TRAIN_OUT/color-mixed-int8.onnx"
 time timeout 180 node test/vision-accuracy.mjs
 time timeout 900 npm run bench -- --suite smoke
 ```
@@ -174,3 +193,35 @@ time timeout 900 npm run bench -- --suite smoke
 The final two commands read the model at `public/models/piece-classifier.onnx`.
 For a before/after comparison, run both once with the pinned baseline and
 again with the selected model. Keep the matching metadata beside it.
+
+## Observed wall times
+
+| Stage | Time on the shared server |
+| --- | ---: |
+| Bench train tile export, 360 boards | 7m 12s |
+| Bench test tile export, 500 boards | 8m 43s |
+| Grayscale corpus generation, 3,960 boards | 14m 39s |
+| RGB corpus generation, 1,960 boards | 6m 11s |
+| Mixed-palette RGB generation, 1,200 boards | 6m 08s |
+| Smoke video generation | 11m 42s |
+| Standard video generation, five batches | 33m 00s |
+| Grayscale test-export / smoke / standard eval preparation | 27s / 1m 46s / 7m 16s |
+| Grayscale YouTube and fenshot eval preparation | 28s |
+| RGB eval preparation across all sources | 13m 06s |
+| Frozen fenshot scores for grayscale fitting | 14m 25s |
+| Fine-tuning, first of two scheduled epochs | 13m 38s |
+| Compact fitting, four of five scheduled epochs, including the capped run | 30m 00s |
+| Colour / mixed-palette colour fitting | 4m 51s / 2m 41s |
+| ONNX export of fine-tuned / compact / colour / mixed-palette | 7s / 20s / 13s / 8s |
+| Int8 calibration of original / middle-only / mixed-palette middle-only | 1m 07s / 59s / 1m 09s |
+| Held-out accuracy, original / fine-tuned / compact | 4m 24s / 4m 26s / 2m 20s |
+| Held-out accuracy, original int8 / original middle-only int8 | 5m 32s / 5m 18s |
+| Held-out accuracy, colour / mixed palettes / mixed palettes int8 | 7m 35s / 5m 18s / 5m 13s |
+| Eight-model WASM speed ranking, pinned to server CPU 4 | 2m 15s |
+
+The original fitting command spent 30m on the teacher cache, one complete
+fine-tuning epoch, validation, and the start of the second epoch. The fitting
+commands above stop at the exact completed epoch while preserving the original
+learning-rate schedule. The four main fitting commands consumed 67m 33s wall
+time and 2h 14m combined process CPU time, including the original teacher
+cache. [Full evaluation report](../../docs/reports/piece-model.md)
