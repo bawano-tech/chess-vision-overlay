@@ -1,5 +1,10 @@
 import './analysis';
+import { injectIntoOpenTabs } from './inject';
 import type { SnapshotRequest, VideoCommand } from '../shared/contracts';
+
+chrome.runtime.onInstalled.addListener(() => {
+  void injectIntoOpenTabs(chrome).catch(console.warn);
+});
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.warn);
 

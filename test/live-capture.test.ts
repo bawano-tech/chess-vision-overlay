@@ -29,12 +29,13 @@ it('blocks live frames and resumes when playback becomes a recording', async () 
   const append = vi.fn();
   const url = { href: 'https://www.youtube.com/watch?v=live' };
   const scheduled = new Map<number, () => void>();
-  vi.stubGlobal('chrome', { runtime: {
+  vi.stubGlobal('chrome', { runtime: { id: 'test-extension',
     getURL: (path: string) => origin + '/' + path,
     onMessage: { addListener() {} }, sendMessage,
   } });
   vi.stubGlobal('document', {
     createElement: () => frame, documentElement: { append },
+    dispatchEvent: () => true,
     addEventListener: (name: string, handler: () => void) => listeners.set(name, handler),
     querySelector: (name: string) => name === '#movie_player' ? player : null,
   });

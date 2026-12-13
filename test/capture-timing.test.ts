@@ -22,7 +22,7 @@ it('samples the next video frame when switching between search and crop', async 
     addEventListener() {},
     requestVideoFrameCallback(callback: VideoFrameRequestCallback) { onFrame = callback; return 1; },
   };
-  vi.stubGlobal('chrome', { runtime: {
+  vi.stubGlobal('chrome', { runtime: { id: 'test-extension',
     getURL: (path: string) => origin + '/' + path,
     onMessage: { addListener() {} },
     sendMessage: async () => true,
@@ -30,6 +30,7 @@ it('samples the next video frame when switching between search and crop', async 
   vi.stubGlobal('document', {
     createElement: () => ({ contentWindow: frameWindow, setAttribute() {} }),
     documentElement: { append() {} },
+    dispatchEvent: () => true,
     addEventListener() {},
     querySelector: (selector: string) => selector.startsWith('video') ? video : null,
   });

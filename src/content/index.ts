@@ -58,6 +58,23 @@ class Capture {
   private planesUnavailable = false;
   private slowNativeSamples = 0;
   private pausedBurstUntil = 0;
+  private readonly timers: number[] = [];
+
+  /** Stops this copy for good: a newer copy of the content script has taken over the tab. */
+  stop(): void {
+    for (const timer of this.timers) window.clearInterval(timer);
+    window.removeEventListener('message', this.onFrameMessage);
+    document.removeEventListener('yt-navigate-finish', this.scan);
+    document.removeEventListener('fullscreenchange', this.scan);
+    try { chrome.runtime.onMessage.removeListener(this.onCommand); } catch { /* old extension context */ }
+    if (this.video && this.frameCallback !== undefined) this.video.cancelVideoFrameCallback(this.frameCallback);
+    for (const event of events) this.video?.removeEventListener(event, this.onPlayback);
+    this.observer?.disconnect();
+    this.overlay.bind(null, null);
+    this.frame.remove();
+    this.video = null;
+    this.frameCallback = undefined;
+  }
 
   start(): void {
     this.frame.src = chrome.runtime.getURL('vision.html');
@@ -70,8 +87,7 @@ class Capture {
     document.addEventListener('yt-navigate-finish', this.scan);
     document.addEventListener('fullscreenchange', this.scan);
     chrome.runtime.onMessage.addListener(this.onCommand);
-    window.setInterval(this.scan, 500);
-    window.setInterval(this.pausedSample, 1000);
+    this.timers.push(window.setInterval(this.scan, 500), window.setInterval(this.pausedSample, 1000));
     this.scan();
   }
 
@@ -119,6 +135,8 @@ class Capture {
   };
 
   private scan = (): void => {
+    // The extension was reloaded, updated or removed: this copy can no longer reach it.
+    if (!chrome.runtime?.id) return this.stop();
     const player = document.querySelector('#movie_player');
     const video = player?.querySelector<HTMLVideoElement>('video.html5-main-video') ??
       player?.querySelector<HTMLVideoElement>('video') ??
@@ -244,6 +262,7 @@ class Capture {
   }
 
   private pausedSample = (): void => {
+    if (!chrome.runtime?.id) return this.stop();
     if (this.playback === 'paused' && this.video) this.trySample(performance.now(), this.video.currentTime);
   };
 
@@ -408,4 +427,9 @@ class Capture {
   };
 }
 
-new Capture().start();
+// After an install, update or reload the background injects a fresh copy into open tabs.
+// Tell any older copy in this tab to stop before this one starts.
+document.dispatchEvent(new CustomEvent('cbv:content-replaced'));
+const capture = new Capture();
+document.addEventListener('cbv:content-replaced', () => capture.stop(), { once: true });
+capture.start();
