@@ -159,16 +159,16 @@ for (const width of [360, 480]) {
     await expect(page.locator('#eval-white')).toHaveCSS('transform-origin', /^0px/);
     await page.getByRole('button', { name: 'Flip board' }).click();
 
-    // Click-to-move on the white knight (b1) and c3 on the actual chessground DOM.
-    const box = (await page.locator('cg-board').boundingBox())!;
-    const square = (file: number, rank: number) => ({
-      x: box.x + box.width * (file + .5) / 8,
-      y: box.y + box.height * (8 - rank + .5) / 8,
-    });
-    const b1 = square(1, 1);
-    const c3 = square(2, 3);
+    // Click-to-move on the white knight (b1) and c3 on the actual chessground DOM. Measure the board
+    // where it is at each click: engine lines above it change height and move it down the page.
+    const square = async (file: number, rank: number) => {
+      const box = (await page.locator('cg-board').boundingBox())!;
+      return { x: box.x + box.width * (file + .5) / 8, y: box.y + box.height * (8 - rank + .5) / 8 };
+    };
+    const b1 = await square(1, 1);
     await page.mouse.click(b1.x, b1.y);
     await expect(page.locator('cg-board square.move-dest').first()).toBeVisible();
+    const c3 = await square(2, 3);
     await page.mouse.click(c3.x, c3.y);
     await expect(page.locator('#variation-tree [aria-current]').first()).toHaveText('Nc3');
     await page.keyboard.press('b');
@@ -630,7 +630,22 @@ test('keeps the first move and current move fully visible in a scrolled history'
       scrolled: list.scrollTop > 0,
       openingFits: opening.top >= viewport.top && opening.bottom <= viewport.bottom,
       currentFits: current.top >= opening.bottom && current.bottom <= viewport.bottom,
+      // No gap above the pinned row where scrolled rows could show through.
+      pinnedAtTop: opening.top <= viewport.top + list.clientTop + 0.5,
     };
   });
-  expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true });
+  expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true, pinnedAtTop: true });
+});
+
+test('picks the right square after content above the explore board changes height', async () => {
+  await launch();
+  const { page } = await panel(480, '?mock=1&ply=4');
+  await page.getByRole('button', { name: 'Explore this position' }).click();
+  await expect(page.locator('cg-board')).toBeVisible();
+  // Engine lines wrap to more or fewer rows as the search deepens, which moves the board.
+  await page.locator('#lines').evaluate(lines => { lines.style.paddingBottom = '120px'; });
+  const box = (await page.locator('cg-board').boundingBox())!;
+  await page.mouse.click(box.x + box.width * 1.5 / 8, box.y + box.height * 7.5 / 8); // b1 knight
+  await page.mouse.click(box.x + box.width * 2.5 / 8, box.y + box.height * 5.5 / 8); // c3
+  await expect(page.locator('#variation-tree [aria-current]').first()).toHaveText('Nc3');
 });
