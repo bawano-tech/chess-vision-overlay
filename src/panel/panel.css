@@ -146,8 +146,12 @@ select { padding: 3px 5px; }
 .video-list { position: relative; max-height: 220px; overflow: auto; overflow-anchor: none; padding: 4px 8px 6px; border-top: 1px solid var(--rule); }
 .video-start { color: var(--subtle); }
 .move-row { display: grid; grid-template-columns: 27px minmax(0,1fr) minmax(0,1fr); align-items: stretch; gap: 2px; }
-.move-row.opening-row { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .move-row:nth-child(even) { background: var(--field); border-radius: 4px; }
+/* Pinned first row: covers the list's top padding so scrolled rows never show above it. */
+.video-list .move-row.opening-row {
+  position: sticky; top: -4px; z-index: 1; margin-top: -4px; padding-top: 4px;
+  background: var(--surface); border-radius: 0; box-shadow: 0 1px 0 var(--rule);
+}
 .move-number { text-align: center; color: var(--subtle); align-self: center; font-size: 11px; }
 .video-move { text-align: left; font-weight: 600; }
 .video-move time { margin-left: 6px; color: var(--subtle); font-weight: 400; font-size: 11px; }

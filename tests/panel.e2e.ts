@@ -630,7 +630,9 @@ test('keeps the first move and current move fully visible in a scrolled history'
       scrolled: list.scrollTop > 0,
       openingFits: opening.top >= viewport.top && opening.bottom <= viewport.bottom,
       currentFits: current.top >= opening.bottom && current.bottom <= viewport.bottom,
+      // No gap above the pinned row where scrolled rows could show through.
+      pinnedAtTop: opening.top <= viewport.top + list.clientTop + 0.5,
     };
   });
-  expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true });
+  expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true, pinnedAtTop: true });
 });
