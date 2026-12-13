@@ -6,6 +6,7 @@ import { chessgroundDests } from 'chessops/compat';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import './pieces.css';
+import type { LinePreview } from '../shared/contracts';
 import { readPosition } from '../panel/chess';
 
 const engineBrushes = [13, 9, 7].map((lineWidth, index) => {
@@ -24,16 +25,20 @@ export class InteractiveBoard {
   private lastMove?: string;
   private position: ReturnType<typeof readPosition>;
   private engineShapes: DrawShape[] = [];
-  private preview: DrawShape[] = [];
+  private preview?: LinePreview;
+  private previewShapes: DrawShape[] = [];
   private promotion: string | null = null;
 
   constructor(
     private readonly host: HTMLElement,
     private readonly picker: HTMLElement,
+    dimensions: HTMLElement,
+    onExplore: () => void,
     private readonly onMove: (uci: string) => void,
   ) {
     this.ground = Chessground(host, {
       fen: '8/8/8/8/8/8/8/8',
+      addDimensionsCssVarsTo: dimensions,
       coordinates: true,
       disableContextMenu: true,
       animation: { duration: 160, enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches },
@@ -44,9 +49,15 @@ export class InteractiveBoard {
     const brushes: DrawBrushes = this.ground.state.drawable.brushes;
     engineBrushes.forEach(brush => { brushes[brush.key] = brush; });
 
-    // Engine rows can move the board vertically without resizing it.
+    // Layout changes can move the board without resizing it.
     // Refresh Chessground's cached bounds before it handles the gesture.
-    host.addEventListener('pointerdown', () => this.ground.state.dom.bounds.clear(), true);
+    host.addEventListener('pointerdown', event => {
+      const { dom, movable } = this.ground.state;
+      dom.bounds.clear();
+      if (!event.isPrimary || event.button !== 0 || event.shiftKey) return;
+      const square = this.ground.getKeyAtDomPos([event.clientX, event.clientY]);
+      if (square && movable.dests?.has(square)) onExplore();
+    }, true);
 
     // Chessground processes the drag threshold and drawing destination on
     // animation frames. A quick mouse release can reach the board first.
@@ -103,9 +114,19 @@ export class InteractiveBoard {
     this.draw();
   }
 
-  previewLine(line?: import('../shared/contracts').LinePreview): void {
-    this.preview = line?.moves.map(uci => arrow(uci, `p${line.rank}`)) ?? [];
+  previewLine(line?: LinePreview): void {
+    if (line === this.preview) return;
+    this.preview = line;
+    this.previewShapes = line?.moves.map((uci, index) => ({
+      ...arrow(uci, `p${line.rank}`),
+      label: { text: String(index + 1), fill: 'var(--preview-label)' },
+    })) ?? [];
     this.draw();
+  }
+
+  cancelInteraction(): void {
+    this.cancelPromotion();
+    this.ground.cancelMove();
   }
 
   cancelPromotion(): boolean {
@@ -116,7 +137,7 @@ export class InteractiveBoard {
   }
 
   private draw(): void {
-    this.ground.setAutoShapes(this.preview.length ? this.preview : this.engineShapes);
+    this.ground.setAutoShapes(this.previewShapes.length ? this.previewShapes : this.engineShapes);
   }
 
   private closePromotion(restoreFocus = true): void {

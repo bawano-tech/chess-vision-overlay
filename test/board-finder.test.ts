@@ -101,3 +101,45 @@ it('keeps the cached rectangle for one failed check and searches after the secon
   expect(finder.check(blank, { x: 0, y: 0, width: 640, height: 360 })).toBe(false);
   expect(finder.rect).toBeNull();
 });
+
+it('prefers the large analysis board over a small, higher-contrast game board beside it', async () => {
+  // Layout of many commentary videos: a big beige/brown analysis board on the left, and a small
+  // green/white live-game board at the top right. The small board has stronger square contrast.
+  const big = { x: 8, y: 12, width: 336, height: 336, light: '#f0d9b5', dark: '#c49a6c' };
+  const small = { x: 470, y: 8, width: 160, height: 160, light: '#ffffff', dark: '#4f8a3a' };
+  const page = await browser.newPage();
+  const bytes = await page.evaluate(async ({ boards, sprites }) => {
+    const canvas = new OffscreenCanvas(640, 360);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#101010';
+    ctx.fillRect(0, 0, 640, 360);
+    ctx.fillStyle = '#d8d8d8';
+    ctx.fillRect(360, 180, 280, 180); // presenter camera
+    const decoded = Object.fromEntries(await Promise.all(Object.entries(sprites).map(async ([piece, uri]) => {
+      const image = new Image();
+      image.src = uri;
+      await image.decode();
+      return [piece, image];
+    })));
+    const placement = 'r.bqkb.rpp.pppppp..n..n...p.................P.....N..PPPP.PPPRNBQKB.R';
+    for (const board of boards) {
+      const tile = board.width / 8;
+      for (let i = 0; i < 64; i++) {
+        const row = i >> 3;
+        const col = i & 7;
+        ctx.fillStyle = (row + col) % 2 ? board.dark : board.light;
+        ctx.fillRect(board.x + col * tile, board.y + row * tile, tile + 0.1, tile + 0.1);
+        const sprite = decoded[placement[i]];
+        if (sprite) ctx.drawImage(sprite, board.x + col * tile, board.y + row * tile, tile, tile);
+      }
+    }
+    return new Uint8Array(ctx.getImageData(0, 0, 640, 360).data.buffer).toBase64();
+  }, { boards: [big, small], sprites });
+  await page.close();
+  const image = rgbaToGray(new Uint8ClampedArray(Buffer.from(bytes, 'base64')), 640, 360);
+  expect(verifyBoard(image, small)).toBe(true);
+  const found = findBoard(image);
+  expect(found).not.toBeNull();
+  expect(Math.abs(found!.x - big.x) / big.width).toBeLessThanOrEqual(0.015);
+  expect(Math.abs(found!.width - big.width) / big.width).toBeLessThanOrEqual(0.015);
+}, 20_000);

@@ -305,9 +305,12 @@ export function findBoard(image: GrayImage): VideoRect | null {
   const x = projectedGrids(houghResponse(gradientCols(image), image.width, image.height, 'cols'), maxSpan);
   const y = projectedGrids(houghResponse(gradientRows(image), image.width, image.height, 'rows'), maxSpan);
   let best: { rect: VideoRect; score: number } | undefined;
+  const candidates: { rect: VideoRect; score: number }[] = [];
   const consider = (rect: VideoRect) => {
     const score = gridScore(image, rect);
-    if (score > 5 && (!best || score > best.score)) best = { rect, score };
+    if (score <= 5) return;
+    candidates.push({ rect, score });
+    if (!best || score > best.score) best = { rect, score };
   };
   for (const cols of x) {
     for (const rows of y) {
@@ -331,9 +334,29 @@ export function findBoard(image: GrayImage): VideoRect | null {
       }
     }
   }
-  if (!best || !verifyBoard(image, best.rect)) return null;
-  return refine(image, best.rect);
+  if (!best) return null;
+  const chosen = largestBoard(image, candidates, best.score);
+  return chosen ? refine(image, chosen) : null;
 }
+
+/**
+ * Commentary videos often show a small live-game board beside the large analysis board. Square
+ * contrast alone favours whichever theme is starker, so among candidates that are clearly boards,
+ * take the largest: that is the board the presenter is talking about.
+ */
+function largestBoard(image: GrayImage, candidates: { rect: VideoRect; score: number }[], top: number): VideoRect | null {
+  const strong = candidates.filter(({ score }) => score >= top * LARGEST_BOARD_SCORE_SHARE)
+    .sort((a, b) => b.score - a.score).slice(0, 12);
+  let chosen: VideoRect | null = null;
+  for (const { rect } of strong) {
+    if (chosen && rect.width * rect.height <= chosen.width * chosen.height * 1.2) continue;
+    if (verifyBoard(image, rect)) chosen = rect;
+  }
+  return chosen;
+}
+
+/** A larger board wins if its grid score is at least this share of the best score. */
+const LARGEST_BOARD_SCORE_SHARE = 0.3;
 
 /** Convert between frame-local pixels and the intrinsic video coordinate space. */
 function mapRect(rect: VideoRect, source: VideoRect, target: VideoRect): VideoRect {

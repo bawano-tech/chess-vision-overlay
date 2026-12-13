@@ -51,6 +51,14 @@ export class EngineView {
     });
   }
 
+  orient(flipped: boolean): void {
+    this.bar.toggleAttribute('data-flipped', flipped);
+  }
+
+  showBar(visible: boolean): void {
+    this.bar.toggleAttribute('data-hide-fill', !visible);
+  }
+
   reset(note: string, terminal?: { text: string; whitePercent: number }, keepEvaluation = false): void {
     this.terminal = Boolean(terminal);
     this.pointerRank = this.focusRank = undefined;
@@ -131,6 +139,7 @@ export class EngineView {
     this.evaluation.setAttribute('aria-label', 'White evaluation');
     this.evaluation.textContent = text;
     this.bar.setAttribute('aria-label', text === '—' ? 'Evaluation pending' : `White evaluation ${text}`);
+    this.bar.toggleAttribute('data-black-ahead', share < .5);
     this.fill.style.setProperty('--white-share', String(share));
   }
 }
