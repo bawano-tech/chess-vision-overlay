@@ -381,6 +381,7 @@ class Capture {
     reply: (received: boolean | VisionSnapshot) => void,
   ): void => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
+    if ((command as { type: string }).type === 'cbv:ping') return reply(true);
     switch (command.type) {
       case 'cbv:request-snapshot':
         if (this.isLive()) {

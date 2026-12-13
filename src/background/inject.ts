@@ -12,6 +12,10 @@ export async function injectIntoOpenTabs(api: InjectApi): Promise<number> {
     if (!js?.length || !matches?.length) continue;
     for (const tab of await api.tabs.query({ url: matches })) {
       if (tab.id === undefined) continue;
+      // A copy already connected to this extension answers; only empty or orphaned tabs need one.
+      const alive = await api.tabs.sendMessage(tab.id, { type: 'cbv:ping' }, { frameId: 0 })
+        .then(answer => answer === true, () => false);
+      if (alive) continue;
       try {
         await api.scripting.executeScript({ target: { tabId: tab.id }, files: js });
         count++;
