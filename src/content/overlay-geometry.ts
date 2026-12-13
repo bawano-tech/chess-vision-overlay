@@ -42,3 +42,9 @@ export function overlayArrows(
   if (preview) return preview.moves.slice(0, 3).map((uci, i) => ({ rank: preview.rank, uci, number: i + 1 }));
   return lines.slice(0, count).flatMap(({ multipv, pv }) => pv[0] ? [{ rank: multipv, uci: pv[0] }] : []);
 }
+
+/** z-index for the overlay: one above the video's layer, below YouTube's controls (59). */
+export function overlayLayer(videoLayer: string): number {
+  const below = Number.parseInt(videoLayer, 10);
+  return Math.min(58, Math.max(11, Number.isFinite(below) ? below + 1 : 11));
+}

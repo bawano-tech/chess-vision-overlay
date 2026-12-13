@@ -1,6 +1,6 @@
 import type { VideoAnalysis, VideoRect } from '../shared/contracts';
 import brand from '../shared/brand.css?inline';
-import { mapBoardRect, overlayArrows, squareCenter, visibleOverlay } from './overlay-geometry';
+import { mapBoardRect, overlayArrows, overlayLayer, squareCenter, visibleOverlay } from './overlay-geometry';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
@@ -74,7 +74,9 @@ export class VideoOverlay {
     if (this.host || !this.player || !this.video) return;
     const host = document.createElement('cbv-video-overlay');
     host.setAttribute('aria-hidden', 'true');
-    host.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden';
+    // YouTube stacks the video's container at z-index 10, so the arrows must sit above it.
+    const layer = overlayLayer(getComputedStyle(this.video.parentElement ?? this.video).zIndex);
+    host.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:${layer};overflow:hidden`;
     const root = host.attachShadow({ mode: 'closed' });
     const style = new CSSStyleSheet();
     style.replaceSync(brand + `

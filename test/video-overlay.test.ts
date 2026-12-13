@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { mapBoardRect, squareCenter, visibleOverlay, overlayArrows } from '../src/content/overlay-geometry';
+import { mapBoardRect, squareCenter, visibleOverlay, overlayArrows, overlayLayer } from '../src/content/overlay-geometry';
 
 const board = { x: 480, y: 180, width: 720, height: 720 };
 const source = { width: 1920, height: 1080 };
 const normal = { state: 'tracking' as const, rect: board, fen: 'position', flipped: false };
 
 describe('video overlay', () => {
+  it('sits above YouTube\'s video layer and below its controls', () => {
+    // YouTube's .html5-video-container is z-index 10; its controls bar is 59.
+    expect(overlayLayer('10')).toBe(11);
+    expect(overlayLayer('auto')).toBe(11);
+    expect(overlayLayer('30')).toBe(31);
+    expect(overlayLayer('200')).toBe(58);
+  });
+
   it('maps letterboxing, pillarboxing, offsets and fullscreen sizes', () => {
     expect(mapBoardRect(board, source, { x: 10, y: 20, width: 960, height: 600 }, 'contain'))
       .toEqual({ x: 250, y: 140, width: 360, height: 360 });
