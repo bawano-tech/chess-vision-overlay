@@ -2,7 +2,6 @@ import { InteractiveBoard } from '../board/interactive-board';
 import type { EngineInfo } from '../engine/uci';
 import type { EngineStatus } from '../engine/stockfish-worker';
 import { EngineClient } from './engine-client';
-import { loadExploreOpen, saveExploreOpen } from './fold';
 import type { LinePreview, VideoCommand, VisionSnapshot } from '../shared/contracts';
 import { DEFAULT_SETTINGS, saveSettings, type ExtensionSettings } from '../shared/settings';
 import { readPosition, sanLine } from './chess';
@@ -40,16 +39,12 @@ const previous = element<HTMLButtonElement>('previous');
 const next = element<HTMLButtonElement>('next');
 const games = element<HTMLSelectElement>('games');
 const details = element<HTMLDetailsElement>('details');
-const exploreToggle = element('explore-toggle');
-const exploreBody = element('explore-body');
 const arrowsToggle = element('video-arrows');
 const settingsForm = element<HTMLFormElement>('settings');
 const settingsToggle = element('settings-toggle');
 
 let settings = DEFAULT_SETTINGS;
 let board: InteractiveBoard | null = null;
-let exploreOpen = false;
-let foldChanged = false;
 let boardPositionKey: string | null = null;
 let preview: LinePreview | undefined;
 let engineStatus: EngineStatus | undefined;
@@ -78,14 +73,10 @@ function metric(name: string, ms: number): void {
 const engineView = new EngineView(line => {
   preview = line;
   renderPreview();
-}, uci => {
-  setExploreOpen(true);
-  play([uci]);
-});
+}, uci => play([uci]));
 const movesView = new MovesView(
   element('video'), games, element('video-list'), element('variations'), element('variation-tree'),
   (id, ply) => {
-    if (session.exploring) setExploreOpen(true);
     session.seek(id, ply, send);
     render();
   },
@@ -100,21 +91,8 @@ function renderPreview(): void {
   const previewOnVideo = settings.arrowsOnVideo && liveFen === currentFen && snapshot?.boardRect &&
     (snapshot.state === 'tracking' || snapshot.state === 'paused') &&
     !(live?.ply === 0 && game?.startTurnKnown === false);
-  board?.previewLine(!previewOnVideo && exploreOpen ? preview : undefined);
+  board?.previewLine(preview);
   engine.preview(currentFen, previewOnVideo ? preview : undefined);
-}
-
-function setExploreOpen(open: boolean): void {
-  exploreToggle.setAttribute('aria-expanded', String(open));
-  exploreBody.hidden = !open;
-  if (exploreOpen === open) return;
-  exploreOpen = open;
-  foldChanged = true;
-  if (!open) {
-    board?.cancelPromotion();
-    session.backToVideo();
-  }
-  void saveExploreOpen(chrome.storage.local, open).catch(console.warn);
 }
 
 function play(uci: string[]): void {
@@ -124,7 +102,14 @@ function play(uci: string[]): void {
   render();
 }
 
+function startExploring(): void {
+  if (!session.node || session.exploring) return;
+  session.selectNode(session.node);
+  render();
+}
+
 function backToVideo(): void {
+  board?.cancelInteraction();
   session.backToVideo();
   render();
 }
@@ -138,11 +123,12 @@ function navigate(direction: -1 | 1): void {
 function orient(): void {
   const flipped = flipOverride ?? session.game?.flipped ?? false;
   board?.orient(flipped);
+  engineView.orient(flipped);
   flip.setAttribute('aria-pressed', String(flipped));
 }
 
 function renderArrows(): void {
-  if (!board || !exploreOpen) return;
+  if (!board) return;
   const seen = new Set<string>();
   const arrows: { uci: string; rank: number }[] = [];
   if (settings.showBestMoveArrow) {
@@ -153,7 +139,7 @@ function renderArrows(): void {
       arrows.push({ uci, rank: info.multipv });
     }
   }
-  board?.setEngineMoves(arrows);
+  board.setEngineMoves(arrows);
 }
 
 function analysisNote(): string {
@@ -254,8 +240,8 @@ function render(receivedAt?: number): void {
   engine.analyse(snapshot && node && currentPosition ? {
     tabId: mock ? -1 : snapshot.tabId, videoId: snapshot.videoId, fen: currentFen, exploring, terminal: currentPosition.isEnd(),
   } : null);
-  if (exploreOpen && node && (boardPositionKey !== key || !board)) {
-    board ??= new InteractiveBoard(boardHost, picker, uci => play([uci]));
+  if (node && (boardPositionKey !== key || !board)) {
+    board ??= new InteractiveBoard(boardHost, picker, element('board-row'), startExploring, uci => play([uci]));
     boardPositionKey = key;
     board.update(currentFen, node.uci);
     renderArrows();
@@ -292,7 +278,7 @@ function applySettings(value: ExtensionSettings): void {
   document.documentElement.dataset.theme = value.uiTheme;
   boardHost.dataset.board = value.boardTheme;
   boardHost.dataset.pieces = value.pieceSet;
-  element('eval-bar').hidden = !value.showEvalBar;
+  engineView.showBar(value.showEvalBar);
   arrowsToggle.setAttribute('aria-pressed', String(value.arrowsOnVideo));
   if (linesChanged) renderEngineLines();
   else renderArrows();
@@ -305,23 +291,11 @@ arrowsToggle.addEventListener('click', () => {
   applySettings(value);
   void saveSettings(value).catch(console.warn);
 });
-exploreToggle.addEventListener('click', () => {
-  setExploreOpen(!exploreOpen);
-  if (exploreOpen && session.node) session.selectNode(session.node);
-  render();
-});
-void loadExploreOpen(chrome.storage.local).then(open => {
-  if (foldChanged) return;
-  exploreOpen = open;
-  exploreToggle.setAttribute('aria-expanded', String(open));
-  exploreBody.hidden = !open;
-  render();
-}).catch(console.warn);
 details.addEventListener('toggle', renderDetails);
 previous.addEventListener('click', () => navigate(-1));
 next.addEventListener('click', () => navigate(1));
 back.addEventListener('click', backToVideo);
-games.addEventListener('change', () => { setExploreOpen(true); session.selectGame(games.value); render(); });
+games.addEventListener('change', () => { session.selectGame(games.value); render(); });
 flip.addEventListener('click', () => {
   flipOverride = !(flipOverride ?? session.game?.flipped ?? false);
   orient();
@@ -340,7 +314,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && board?.cancelPromotion()) return;
   if (event.altKey || event.ctrlKey || event.metaKey ||
       (event.target as HTMLElement).closest('input,select,textarea,[contenteditable="true"]')) return;
-  if (exploreOpen && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+  if (session.node && settingsForm.hidden && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     event.preventDefault();
     navigate(event.key === 'ArrowLeft' ? -1 : 1);
   } else if (event.key.toLowerCase() === 'b' && session.exploring) {

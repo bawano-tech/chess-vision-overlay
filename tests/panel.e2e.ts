@@ -31,7 +31,8 @@ async function launch(extension = resolve('dist')) {
 
 async function panel(width: number, query = '') {
   const page = await context.newPage();
-  await page.setViewportSize({ width, height: width === 360 ? 875 : 1040 });
+  const height = screenshotDirectory ? (width === 360 ? 1080 : 1200) : (width === 360 ? 875 : 1040);
+  await page.setViewportSize({ width, height });
   // Recording starts before the first snapshot and includes worker startup.
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -99,7 +100,8 @@ async function shot(page: Page, width: number, name: string) {
     await expect(page.locator('#engine-stats')).toHaveText(/Depth (?:1[1-9]|[2-9][0-9])/);
   }
   await mkdir(screenshotDirectory, { recursive: true });
-  await page.screenshot({ path: join(screenshotDirectory, `${width}-${name}.png`), fullPage: true, animations: 'disabled' });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.screenshot({ path: join(screenshotDirectory, `${width}-${name}.png`), animations: 'disabled' });
 }
 
 test.afterEach(async () => {
@@ -110,7 +112,8 @@ test.afterEach(async () => {
 for (const width of [360, 480]) {
   test(`packaged panel follows, explores, seeks and resyncs at ${width}px`, async () => {
     await launch();
-    const { page, errors } = await panel(width, '?mock=1&ply=14&tickMs=9000');
+    // Keep the fixture on Qe7 until the test explicitly seeks. Timed playback is covered separately.
+    const { page, errors } = await panel(width, '?mock=1&ply=14&tickMs=60000');
     await expect(page.getByText('Tracking the video', { exact: true })).toBeVisible();
     await expect(page.locator('#engine-version')).toHaveText(/Stockfish 17\.1/, { timeout: 15_000 });
     expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true);
@@ -119,21 +122,22 @@ for (const width of [360, 480]) {
     await expect(page.locator('#lines .pv')).toHaveCount(3);
     await expect.poll(() => pthreadCount()).toBe(threads);
     await expect(page.locator('#evaluation')).not.toHaveText('—');
-    const fold = page.getByRole('button', { name: 'Explore this position' });
-    await expect(fold).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('cg-board')).toBeHidden();
+    await expect(page.locator('cg-board')).toBeVisible();
     await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Qe7');
     await shot(page, width, 'following');
 
-    await fold.click();
     await expect(page.locator('#board .cg-shapes')).toBeVisible();
     const first = page.getByRole('button', { name: /^Engine line 1:/ });
     await expect(page.locator('#board .cg-shapes line[marker-end="url(#arrowhead-p1)"]')).toHaveCSS('opacity', '0.9');
     await first.hover();
     await expect(page.locator('#board .cg-shapes line[stroke="var(--arrow-1)"]')).toHaveCount(3);
-    await fold.click();
+    const previewNumbers = page.locator('#board .cg-custom-svgs text');
+    await expect(previewNumbers).toHaveText(['1', '2', '3']);
+    await shot(page, width, 'engine-line-hover');
+    await page.getByRole('button', { name: 'Flip board' }).hover();
+    await expect(previewNumbers).toHaveCount(0);
     await first.focus();
-    await expect(page.locator('cg-board')).toBeHidden();
+    await expect(previewNumbers).toHaveText(['1', '2', '3']);
     const move = (await first.locator('.pv-moves').textContent())!.replace(/^\d+(?:\.|…)\s*/, '').split(' ')[0];
     await first.click();
     await page.mouse.move(1, 1);
@@ -156,17 +160,16 @@ for (const width of [360, 480]) {
     await expect(page.locator('#board square.last-move')).toHaveCount(2);
     await page.getByRole('button', { name: 'Flip board' }).click();
     await expect(page.locator('#board')).toHaveClass(/orientation-black/);
-    await expect(page.locator('#eval-white')).toHaveCSS('transform-origin', /^0px/);
     await page.getByRole('button', { name: 'Flip board' }).click();
 
-    // Click-to-move on the white knight (b1) and c3 on the actual chessground DOM. Measure the board
-    // where it is at each click: engine lines above it change height and move it down the page.
+    // Click-to-move on the white knight (b1) and c3 on the actual Chessground DOM.
     const square = async (file: number, rank: number) => {
       const box = (await page.locator('cg-board').boundingBox())!;
       return { x: box.x + box.width * (file + .5) / 8, y: box.y + box.height * (8 - rank + .5) / 8 };
     };
     const b1 = await square(1, 1);
     await page.mouse.click(b1.x, b1.y);
+    await expect(page.getByText('Exploring', { exact: true })).toBeVisible();
     await expect(page.locator('cg-board square.move-dest').first()).toBeVisible();
     const c3 = await square(2, 3);
     await page.mouse.click(c3.x, c3.y);
@@ -184,7 +187,10 @@ for (const width of [360, 480]) {
     await settings.click();
     await shot(page, width, 'settings');
     await page.getByLabel('Engine arrows').uncheck();
+    await page.getByLabel('Evaluation bar', { exact: true }).uncheck();
     await settings.click();
+    await expect(page.locator('#eval-white')).toBeHidden();
+    await expect(page.locator('#evaluation')).toBeVisible();
     await expect(page.locator('#board .cg-shapes line')).toHaveCount(0);
     await expect(page.locator('#board .cg-shapes circle')).toHaveCount(1);
     await settings.click();
@@ -213,8 +219,6 @@ test('replays a new game with its orientation and keeps growing during explorati
   await launch();
   const { page, errors } = await panel(320, '?mock=1&ply=32&tickMs=650');
   await expect(page.getByLabel('Video game')).toHaveValue('opera');
-  await page.getByRole('button', { name: 'Explore this position' }).click();
-  await page.getByRole('button', { name: 'Back to video' }).click();
   await expect(page.getByLabel('Video game')).toHaveValue('evergreen', { timeout: 6000 });
   await expect(page.locator('#board')).toHaveClass(/orientation-black/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -300,7 +304,6 @@ test('shows tracked analysis lines under their branch moves and follows returns 
 
 test('records board latency, warm engine restart and depth on the server CPU', async () => {
   await launch();
-  await context.serviceWorkers()[0].evaluate(() => chrome.storage.local.set({ 'cbv:explore-open': true }));
   const { page } = await panel(520, '?mock=1&ply=13&tickMs=6000');
   await expect(page.locator('#lines .pv')).toHaveCount(3);
   await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('Qe7', { timeout: 9000 });
@@ -393,8 +396,10 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
         const videoId = new URLSearchParams(location.search).get('v');
         const game = {
           id: videoId, flipped: videoId === 'other', startVideoTime: 30,
-          startFen: '7k/P7/8/8/8/8/8/7K w - - 0 1',
-          moves: [{ uci: 'a7a8q', san: 'a8=Q+', fenAfter: 'Q6k/8/8/8/8/8/8/7K b - - 0 1', videoTime: 40 }],
+          startFen: videoId === 'other'
+            ? '8/8/8/8/8/5k2/6q1/7K w - - 0 1'
+            : '7k/P7/8/8/8/8/8/7K w - - 0 1',
+          moves: videoId === 'other' ? [] : [{ uci: 'a7a8q', san: 'a8=Q+', fenAfter: 'Q6k/8/8/8/8/8/8/7K b - - 0 1', videoTime: 40 }],
         };
         const snapshot = {
           type: 'cbv:vision-snapshot', tabId: data.tabId, videoId,
@@ -422,7 +427,6 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.locator('#vision-status')).toHaveText('Video paused');
     await expect(first.locator('body')).toHaveAttribute('data-requested', /^\d+$/);
 
-    await page.getByRole('button', { name: 'Explore this position' }).click();
     await expect(page.locator('#lines .pv')).toHaveCount(3);
     // Drive the board with pointer input and underpromote via the picker.
     const box = (await page.locator('cg-board').boundingBox())!;
@@ -432,8 +436,8 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.getByRole('group', { name: 'Promotion piece' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('group', { name: 'Promotion piece' })).toBeHidden();
-    // Updating the evaluation card can move the board without resizing it.
-    await page.locator('.analysis-summary').evaluate(card => { (card as HTMLElement).style.marginBottom = '45px'; });
+    // Changing the status row shifts the board without resizing it.
+    await page.locator('#status-row').evaluate(status => { status.style.marginBottom = '45px'; });
     const dragBoard = (await page.locator('cg-board').boundingBox())!;
     const file = dragBoard.x + dragBoard.width / 16;
     await page.mouse.move(file, dragBoard.y + dragBoard.height * 3 / 16);
@@ -458,6 +462,13 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.getByLabel('Video game')).toHaveValue('other');
     await expect(page.locator('#board')).toHaveClass(/orientation-black/);
     await expect(page.locator('#variation-tree [aria-current]')).toHaveCount(0);
+    const evaluation = page.locator('#evaluation');
+    await expect(evaluation).toHaveText('−M0');
+    const bar = (await page.locator('#eval-bar').boundingBox())!;
+    const bottomScore = (await evaluation.boundingBox())!;
+    expect(bar.y + bar.height - (bottomScore.y + bottomScore.height)).toBeLessThan(12);
+    await page.getByRole('button', { name: 'Flip board' }).click();
+    expect((await evaluation.boundingBox())!.y - bar.y).toBeLessThan(12);
     await second.reload();
     await expect(second.locator('body')).toHaveAttribute('data-requested', /^\d+$/);
     expect(errors).toEqual([]);
@@ -467,20 +478,42 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
   }
 });
 
-test('remembers the explore board choice in browser storage', async () => {
-  await launch();
-  const { page } = await panel(360, '?mock=1&ply=14&tickMs=9000');
-  const fold = page.getByRole('button', { name: 'Explore this position' });
-  await expect(fold).toHaveAttribute('aria-expanded', 'false');
-  await fold.click();
-  await expect(page.locator('cg-board')).toBeVisible();
-  await page.reload();
-  await expect(fold).toHaveAttribute('aria-expanded', 'true');
-  await fold.click();
-  await expect(page.locator('cg-board')).toBeHidden();
-  await page.reload();
-  await expect(fold).toHaveAttribute('aria-expanded', 'false');
-});
+for (const width of [320, 520]) {
+  test(`shows the board and oriented evaluation bar at ${width}px`, async () => {
+    await launch();
+    const { page } = await panel(width, '?mock=1&ply=33&tickMs=60000');
+    const board = page.locator('cg-board');
+    const bar = page.locator('#eval-bar');
+    const evaluation = page.locator('#evaluation');
+    const fill = page.locator('#eval-white');
+    await expect(board).toBeVisible();
+    await expect(evaluation).toHaveText('M0');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const boardBox = (await board.boundingBox())!;
+    const barBox = (await bar.boundingBox())!;
+    expect(Math.abs(boardBox.height - barBox.height)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boardBox.height - boardBox.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boardBox.y - barBox.y)).toBeLessThanOrEqual(2);
+    expect(barBox.x + barBox.width).toBeLessThanOrEqual(boardBox.x);
+    expect(barBox.width).toBeGreaterThanOrEqual(14);
+    expect(barBox.width).toBeLessThanOrEqual(18);
+    expect(boardBox.x + boardBox.width).toBeLessThanOrEqual(width);
+    expect(boardBox.y + boardBox.height).toBeLessThan((await page.locator('#previous').boundingBox())!.y);
+    expect((await page.locator('#previous').boundingBox())!.y).toBeLessThan((await page.locator('#engine-heading').boundingBox())!.y);
+
+    const normal = (await evaluation.boundingBox())!;
+    expect(normal.x).toBeGreaterThanOrEqual(barBox.x);
+    expect(normal.x + normal.width).toBeLessThanOrEqual(barBox.x + barBox.width);
+    expect(barBox.y + barBox.height - (normal.y + normal.height)).toBeLessThan(12);
+    await expect(fill).toHaveCSS('transform-origin', `0px ${barBox.height}px`);
+
+    await page.getByRole('button', { name: 'Flip board' }).click();
+    await expect(page.locator('#board')).toHaveClass(/orientation-black/);
+    const flipped = (await evaluation.boundingBox())!;
+    expect(flipped.y - barBox.y).toBeLessThan(12);
+    await expect(fill).toHaveCSS('transform-origin', '0px 0px');
+  });
+}
 
 test('draws video arrows with the panel closed and previews only the live position', async () => {
   await mkdir(artifacts, { recursive: true });
@@ -574,6 +607,7 @@ test('draws video arrows with the panel closed and previews only the live positi
     await expect.poll(async () => (await readOverlay())?.visible).toBe(true);
     await panelPage.getByRole('button', { name: /^Engine line 1:/ }).focus();
     await expect.poll(async () => (await readOverlay())?.numbers).toBe(3);
+    await expect(panelPage.locator('#board .cg-custom-svgs text')).toHaveText(['1', '2', '3']);
     await expect.poll(() => video.evaluate(() => [...document.fonts].some(font => font.family === 'CBV Nunito')))
       .toBe(true);
     await panelPage.getByRole('button', { name: 'Flip board' }).focus();
@@ -614,7 +648,10 @@ test('shows the live-stream empty state when the panel opens on a live tab', asy
   await expect(page.locator('#workspace')).toBeHidden();
   await expect(video.locator('iframe, cbv-video-overlay')).toHaveCount(0);
   expect(await engineTargets()).toHaveLength(0);
-  await shot(page, 480, 'live-stream');
+  for (const width of [360, 480]) {
+    await page.setViewportSize({ width, height: width === 360 ? 875 : 1040 });
+    await shot(page, width, 'live-stream');
+  }
   expect(errors).toEqual([]);
 });
 
@@ -637,15 +674,23 @@ test('keeps the first move and current move fully visible in a scrolled history'
   expect(bounds).toEqual({ scrolled: true, openingFits: true, currentFits: true, pinnedAtTop: true });
 });
 
-test('picks the right square after content above the explore board changes height', async () => {
+test('drags a piece to explore after the board moves and returns to the video', async () => {
   await launch();
-  const { page } = await panel(480, '?mock=1&ply=4');
-  await page.getByRole('button', { name: 'Explore this position' }).click();
+  const { page } = await panel(480, '?mock=1&ply=4&tickMs=60000');
   await expect(page.locator('cg-board')).toBeVisible();
-  // Engine lines wrap to more or fewer rows as the search deepens, which moves the board.
-  await page.locator('#lines').evaluate(lines => { lines.style.paddingBottom = '120px'; });
+  await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('d6');
+  // A change above the board must refresh Chessground's cached coordinates.
+  await page.locator('#status-row').evaluate(status => { status.style.marginBottom = '45px'; });
   const box = (await page.locator('cg-board').boundingBox())!;
-  await page.mouse.click(box.x + box.width * 1.5 / 8, box.y + box.height * 7.5 / 8); // b1 knight
-  await page.mouse.click(box.x + box.width * 2.5 / 8, box.y + box.height * 5.5 / 8); // c3
+  await page.mouse.move(box.x + box.width * 1.5 / 8, box.y + box.height * 7.5 / 8); // b1 knight
+  await page.mouse.down();
+  await expect(page.getByText('Exploring', { exact: true })).toBeVisible();
+  await page.mouse.move(box.x + box.width * 2.5 / 8, box.y + box.height * 5.5 / 8, { steps: 8 }); // c3
+  await page.mouse.up();
+  await expect(page.getByText('Exploring', { exact: true })).toBeVisible();
   await expect(page.locator('#variation-tree [aria-current]').first()).toHaveText('Nc3');
+  await page.getByRole('button', { name: 'Back to video' }).click();
+  await expect(page.getByText('Exploring', { exact: true })).toBeHidden();
+  await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('d6');
+  await expect(page.locator('cg-board')).toBeVisible();
 });

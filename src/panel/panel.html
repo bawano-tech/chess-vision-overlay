@@ -6,6 +6,7 @@
   <title>Chess Board Vision</title>
 </head>
 <body>
+  <div class="ambient" aria-hidden="true"></div>
   <main>
     <header class="masthead">
       <img class="brand-icon" src="/icons/icon32.png" alt="" width="24" height="24">
@@ -58,51 +59,45 @@
       </section>
 
       <div id="workspace" hidden>
-        <div class="analysis-summary">
-          <output id="evaluation" aria-label="White evaluation" aria-live="off">—</output>
-          <div id="eval-bar" class="eval-bar" role="img" aria-label="Evaluation pending"><div id="eval-white"></div></div>
-          <div class="eval-meta"><span id="turn"></span><span id="engine-stats"></span></div>
+        <div class="board-row" id="board-row">
+          <div id="eval-bar" class="eval-bar" role="img" aria-label="Evaluation pending">
+            <div id="eval-white"></div>
+            <output id="evaluation" aria-label="White evaluation" aria-live="off">—</output>
+          </div>
+          <div class="board-shell">
+            <div id="board" tabindex="0" aria-label="Analysis board"></div>
+            <div class="promotion" id="promotion" role="group" aria-label="Promotion piece" hidden>
+              <button type="button" data-role="q" aria-label="Promote to queen">Queen</button>
+              <button type="button" data-role="r" aria-label="Promote to rook">Rook</button>
+              <button type="button" data-role="b" aria-label="Promote to bishop">Bishop</button>
+              <button type="button" data-role="n" aria-label="Promote to knight">Knight</button>
+            </div>
+          </div>
         </div>
+        <button type="button" class="back" id="back" title="Back to video (B)" aria-keyshortcuts="B" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 0 4-4V6"/></svg>
+          Back to video
+        </button>
+        <nav class="board-actions" aria-label="Position navigation">
+          <button class="icon" type="button" id="previous" aria-label="Previous position" title="Previous position (Left arrow)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+          </button>
+          <button class="icon" type="button" id="next" aria-label="Next position" title="Next position (Right arrow)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+          </button>
+          <span id="turn"></span>
+          <span id="engine-stats"></span>
+        </nav>
+
         <section class="section" aria-labelledby="engine-heading">
           <div class="section-heading"><h2 id="engine-heading">Engine lines</h2></div>
           <p class="section-note" id="engine-note">Starting Stockfish</p>
           <div id="lines"></div>
         </section>
-        <section class="section explore">
-          <button id="explore-toggle" type="button" aria-controls="explore-body" aria-expanded="false">
-            Explore this position
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div id="explore-body" hidden>
-            <div class="board-row" id="board-row">
-              <div class="board-shell">
-                <div id="board" tabindex="0" aria-label="Analysis board"></div>
-                <div class="promotion" id="promotion" role="group" aria-label="Promotion piece" hidden>
-                  <button type="button" data-role="q" aria-label="Promote to queen">Queen</button>
-                  <button type="button" data-role="r" aria-label="Promote to rook">Rook</button>
-                  <button type="button" data-role="b" aria-label="Promote to bishop">Bishop</button>
-                  <button type="button" data-role="n" aria-label="Promote to knight">Knight</button>
-                </div>
-              </div>
-            </div>
-            <nav class="board-actions" aria-label="Position navigation">
-              <button class="icon" type="button" id="previous" aria-label="Previous position" title="Previous position (Left arrow)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
-              </button>
-              <button class="icon" type="button" id="next" aria-label="Next position" title="Next position (Right arrow)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
-              </button>
-              <button type="button" class="back" id="back" title="Back to video (B)" aria-keyshortcuts="B" disabled>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5m-5-5h11a4 4 0 0 0 4-4V6"/></svg>
-                Back to video
-              </button>
-            </nav>
 
-            <section class="section" id="variations" aria-labelledby="variation-heading" hidden>
-              <div class="section-heading"><h2 id="variation-heading">Variations</h2></div>
-              <div id="variation-tree"></div>
-            </section>
-          </div>
+        <section class="section" id="variations" aria-labelledby="variation-heading" hidden>
+          <div class="section-heading"><h2 id="variation-heading">Variations</h2></div>
+          <div id="variation-tree"></div>
         </section>
       </div>
 
