@@ -9,6 +9,8 @@ const START = DEFAULT_POSITION.split(' ')[0];
 const MIN_JUMP_SQUARES = 6;
 const CANDIDATE_MARGIN = 1.5;
 const MAX_DEFERRED_LINES = 16;
+// How long after a move a contradicting reading may still replace it.
+const CORRECTION_SECONDS = 1.5;
 const classOf = new Map(PIECE_CLASSES.map((piece, index) => [piece, index]));
 
 function classes(placement: string): number[] {
@@ -100,6 +102,10 @@ export class GameTracker {
   private deferred: Candidate[] = [];
   private observedBurst?: { anchor: VisionSnapshot['current']; positions: Map<string, number> };
   private pending: { placement: string; time: number } | null = null;
+  // Moves committed from a quick transition reading that no settled reading
+  // has confirmed yet. The next settled reading may still replace them.
+  private provisional = new WeakSet<TrackedGame['moves'][number]>();
+  private transitionReading = false;
 
   seek(): void {
     this.seeking = true;
@@ -114,6 +120,7 @@ export class GameTracker {
 
   read(probabilities: Float32Array, time: number, flipped = false, turnHint?: Color, options: ReadingOptions = {}): boolean {
     const { highlights = [], movingSquares = [], transitionOnly = false } = options;
+    this.transitionReading = transitionOnly;
     const evidence = new Float32Array(64 * CLASSES);
     const top: number[] = [];
     let confident = 0;
@@ -137,6 +144,19 @@ export class GameTracker {
       squareIndex(uci.slice(0, 2)) === (flipped ? 63 - highlight.from : highlight.from) &&
       squareIndex(uci.slice(2, 4)) === (flipped ? 63 - highlight.to : highlight.to));
     const unsettled = movingSquares.map(square => flipped ? 63 - square : square);
+    // A marked move that shares exactly one square with a candidate move
+    // shows a different move from that square, often still in flight.
+    const contradicted = (uci: string, previousUci?: string) => {
+      const from = squareIndex(uci.slice(0, 2));
+      const to = squareIndex(uci.slice(2, 4));
+      return highlights.some(highlight => {
+        const markFrom = flipped ? 63 - highlight.from : highlight.from;
+        const markTo = flipped ? 63 - highlight.to : highlight.to;
+        if (previousUci && squareIndex(previousUci.slice(0, 2)) === markFrom &&
+            squareIndex(previousUci.slice(2, 4)) === markTo) return false;
+        return (markFrom === from) !== (markTo === to);
+      });
+    };
     const placement = placementOf(top);
     const game = this.game;
     const ply = this.current?.ply ?? 0;
@@ -186,11 +206,20 @@ export class GameTracker {
     };
 
     let reachableBurst = false;
+    let markedBurstOnly = false;
     let alternatives: Candidate[] = [];
     const choose = (candidates: Candidate[]): Candidate | undefined => {
       const [best, second] = candidates.sort((a, b) => b.score - a.score);
       if (!best || (second && best.score - second.score < CANDIDATE_MARGIN)) return;
       return best;
+    };
+    // ...d6 exd6 and ...d5 exd6 en passant can leave the same board. When the
+    // close lines all reach one position, take the only one without en passant.
+    const plainLine = (candidates: Candidate[]): Candidate | undefined => {
+      const close = candidates.filter(candidate => candidates[0].score - candidate.score < CANDIDATE_MARGIN);
+      const ends = new Set(close.map(candidate => candidate.line.at(-1)!.after.split(' ')[0]));
+      const plain = close.filter(candidate => !candidate.line.some(move => move.flags.includes('e')));
+      return close.length > 1 && ends.size === 1 && plain.length === 1 ? plain[0] : undefined;
     };
     const rememberAlternatives = (candidates: Candidate[]) => {
       // Only carry a fully considered set forward. Losing one possibility
@@ -232,6 +261,7 @@ export class GameTracker {
         if (likelihood < -10 || likelihood < noChange + 3.5) return [];
         const last = line.at(-1)!;
         const confirmed = matchesHighlight(last.lan);
+        if (!confirmed && contradicted(last.lan, line.at(-2)?.lan ?? (fen === previous ? previousMove?.uci : undefined))) return [];
         if (!confirmed && ((holding && fen === previous) || unsettled.some(i => before[i] !== tiles[i]))) {
           // A moving frame cannot commit a move by itself. A later settled
           // endpoint can corroborate an otherwise exact legal prefix.
@@ -279,7 +309,11 @@ export class GameTracker {
         try {
           const line = uci.map(move => board.move(move));
           const last = line.at(-1)!;
-          const candidate = makeCandidate(line, startFen, classes(last.after))[0];
+          const tiles = classes(last.after);
+          // On a frame that is still moving, only an exact board whose last
+          // move the board itself marks may complete a burst.
+          if (markedBurstOnly && (!matchesHighlight(last.lan) || difference(tiles, top) !== 0)) return;
+          const candidate = makeCandidate(line, startFen, tiles)[0];
           // A shorter line can produce the same placement with a different
           // final move. Keep searching when the visible mark rules it out.
           if (candidate && highlights.length && !matchesHighlight(last.lan)) {
@@ -297,7 +331,7 @@ export class GameTracker {
           return;
         }
       });
-      const best = choose(bursts.candidates);
+      const best = choose(bursts.candidates) ?? plainLine(bursts.candidates);
       if (bursts.exhausted || (!bursts.candidates.length && incompatibleBurst)) {
         reachableBurst = true;
         return;
@@ -310,6 +344,7 @@ export class GameTracker {
       const before = classes(previous);
       const changed = difference(before, top);
       if (confident >= 54 && changed === 0) {
+        if (previousMove && !transitionOnly && !unsettled.length) this.provisional.delete(previousMove);
         this.deferred = [];
         this.observedBurst = undefined;
         if (turnHint && ply === 0 && this.turnUnknown.has(game.id)) {
@@ -336,10 +371,30 @@ export class GameTracker {
       if (!this.seeking) {
         const single = explain(previous, unknownTurn, false);
         if (single) return this.advance(game, ply, single, time, flipped);
+        // A frame caught during a capture can look like a different legal
+        // move. When the next reading is one move from the position before the
+        // latest move, replace that move instead of opening a side line.
+        if (previousMove && ply === game.moves.length && !transitionOnly &&
+            (time - previousMove.videoTime <= CORRECTION_SECONDS || this.provisional.has(previousMove)) &&
+            !this.games.some(line => line.parent?.gameId === game.id && line.parent.ply >= ply - 1)) {
+          const parentFen = game.moves[ply - 2]?.fenAfter ?? game.startFen;
+          const correction = explain(parentFen, false, false);
+          if (correction && correction.line[0].lan !== previousMove.uci) {
+            game.moves.length = ply - 1;
+            return this.advance(game, ply - 1, correction, time, flipped);
+          }
+        }
       }
       if (canRestore && this.restore(placement, time, flipped, turnHint)) return true;
+      const back = !transitionOnly && !unsettled.length && !holding && confident >= 62 ?
+        this.extendBack(placement, top, time, flipped) : 'no';
+      if (back !== 'no') return back === 'extended';
       const settled = !transitionOnly && !unsettled.length && !this.seeking && !holding;
-      const explanation = explain(previous, unknownTurn, true, settled);
+      // A video can cut away before a fast sequence settles. A moving frame
+      // may still finish the sequence when the board marks its last move.
+      markedBurstOnly = !settled && !this.seeking && !holding && highlights.length > 0;
+      const explanation = explain(previous, unknownTurn, true, settled || markedBurstOnly);
+      markedBurstOnly = false;
       if (explanation) return this.advance(game, ply, explanation, time, flipped);
       if (!this.seeking && confident >= 54 && score(before) >= -10 && before.every((tile, i) => at(i, tile) >= -1.6)) {
         this.pending = null;
@@ -384,7 +439,9 @@ export class GameTracker {
     const fen = placement === START ? DEFAULT_POSITION :
       initialFen(placement, guessedTurn, true) ?? initialFen(placement, opposite(guessedTurn), true);
     if (!fen) return false;
-    if (previous && this.pending?.placement !== placement) {
+    // A full starting position is not a plausible misreading, so a cut to a
+    // new game starts it at once. Other positions wait for a second reading.
+    if (previous && placement !== START && this.pending?.placement !== placement) {
       this.pending = { placement, time };
       return false;
     }
@@ -427,7 +484,9 @@ export class GameTracker {
         next = 0;
       }
       if (!destination.moves[next]) {
-        destination.moves.push({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: moveTime });
+        const recorded = { uci: move.lan, san: move.san, fenAfter: move.after, videoTime: moveTime };
+        destination.moves.push(recorded);
+        if (this.transitionReading) this.provisional.add(recorded);
       }
       next++;
     }
@@ -455,6 +514,55 @@ export class GameTracker {
     const [best, second] = options;
     return best && (!second || best.candidate.score - second.candidate.score >= 1.5 ||
       best.candidate.line[0].lan === second.candidate.line[0].lan) ? best : undefined;
+  }
+
+  /**
+   * A presenter can step back through a game whose start the video never
+   * showed. A position one or two moves before the first position seen
+   * extends that game backwards instead of opening a new one.
+   */
+  private extendBack(placement: string, top: number[], time: number, flipped: boolean): 'no' | 'wait' | 'extended' {
+    const game = this.game;
+    const root = game?.parent ? this.games.find(({ id }) => id === game.parent!.gameId) : game;
+    // Only a game with recorded moves is clearly established enough to grow.
+    if (!root || root.parent || !root.moves.length || placement === START) return 'no';
+    const [target, targetTurn] = root.startFen.split(' ');
+    if (target === START || difference(classes(root.startFen), top) > 8) return 'no';
+    const lines: Move[][] = [];
+    for (const turn of ['w', 'b'] as const) {
+      const fen = initialFen(placement, turn, true);
+      if (!fen) continue;
+      for (const first of new Chess(fen).moves({ verbose: true })) {
+        if (first.after.split(' ')[0] === target) {
+          lines.push([first]);
+          continue;
+        }
+        if (difference(classes(first.after), classes(root.startFen)) > 4) continue;
+        for (const second of new Chess(first.after).moves({ verbose: true })) {
+          if (second.after.split(' ')[0] === target) lines.push([first, second]);
+        }
+      }
+    }
+    const fitting = lines.filter(line => root.startTurnKnown === false || fenTurn(line.at(-1)!.after) === targetTurn);
+    const shortest = fitting.filter(line => line.length === Math.min(...fitting.map(({ length }) => length)));
+    if (shortest.length !== 1) return 'no';
+    // A single frame can be a held piece or a cut. Wait for a second reading.
+    if (this.pending?.placement !== placement) {
+      this.pending = { placement, time };
+      return 'wait';
+    }
+    const [line] = shortest;
+    const shift = line.length;
+    if (root.moves.length === 0) root.startTurnKnown = true;
+    root.startFen = line[0].before;
+    root.startVideoTime = time;
+    root.moves.unshift(...line.map(move => ({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: time })));
+    for (const section of this.games) {
+      if (section.parent?.gameId === root.id) section.parent = { ...section.parent, ply: section.parent.ply + shift };
+    }
+    this.turnUnknown.delete(root.id);
+    this.land(root, 0, flipped);
+    return 'extended';
   }
 
   private restore(placement: string, time: number, flipped: boolean, turnHint?: Color, mainTipOnly = false): boolean {
