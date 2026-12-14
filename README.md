@@ -15,7 +15,7 @@
 
 **Chess Board Vision** shows you what Stockfish thinks while you watch any recorded chess video on YouTube.
 
-- **Reads the board from the video picture.** It needs no move list and no link to the game. On our 30 test videos it read 513 of 513 moves correctly and put no wrong move on the panel.
+- **Reads the board from the video picture.** It needs no move list and no link to the game. On our 30 test videos it read 512 of 513 moves correctly and put no wrong move on the panel.
 - **Stockfish 17.1 beside the video.** The evaluation, the top three lines, and the best moves as arrows on the panel and, if you switch it on, on the video's own board.
 - **Play your own ideas, then go back.** Drag a piece to explore a line, then press Back to video.
 - **Runs on your computer.** No account, no server, no data collected.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess Board Vision",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Stockfish analysis beside recorded YouTube chess videos. Free, open source, runs on your computer.",
   "permissions": [
     "sidePanel",
