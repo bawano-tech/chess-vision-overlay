@@ -9,6 +9,8 @@ const START = DEFAULT_POSITION.split(' ')[0];
 const MIN_JUMP_SQUARES = 6;
 const CANDIDATE_MARGIN = 1.5;
 const MAX_DEFERRED_LINES = 16;
+// How long after a move a contradicting reading may still replace it.
+const CORRECTION_SECONDS = 1.5;
 const classOf = new Map(PIECE_CLASSES.map((piece, index) => [piece, index]));
 
 function classes(placement: string): number[] {
@@ -336,8 +338,23 @@ export class GameTracker {
       if (!this.seeking) {
         const single = explain(previous, unknownTurn, false);
         if (single) return this.advance(game, ply, single, time, flipped);
+        // A frame caught during a capture can look like a different legal
+        // move. When the next reading is one move from the position before the
+        // latest move, replace that move instead of opening a side line.
+        if (previousMove && ply === game.moves.length && time - previousMove.videoTime <= CORRECTION_SECONDS &&
+            !this.games.some(line => line.parent?.gameId === game.id && line.parent.ply >= ply - 1)) {
+          const parentFen = game.moves[ply - 2]?.fenAfter ?? game.startFen;
+          const correction = explain(parentFen, false, false);
+          if (correction && correction.line[0].lan !== previousMove.uci) {
+            game.moves.length = ply - 1;
+            return this.advance(game, ply - 1, correction, time, flipped);
+          }
+        }
       }
       if (canRestore && this.restore(placement, time, flipped, turnHint)) return true;
+      const back = !transitionOnly && !unsettled.length && !holding && confident >= 62 ?
+        this.extendBack(placement, top, time, flipped) : 'no';
+      if (back !== 'no') return back === 'extended';
       const settled = !transitionOnly && !unsettled.length && !this.seeking && !holding;
       const explanation = explain(previous, unknownTurn, true, settled);
       if (explanation) return this.advance(game, ply, explanation, time, flipped);
@@ -455,6 +472,55 @@ export class GameTracker {
     const [best, second] = options;
     return best && (!second || best.candidate.score - second.candidate.score >= 1.5 ||
       best.candidate.line[0].lan === second.candidate.line[0].lan) ? best : undefined;
+  }
+
+  /**
+   * A presenter can step back through a game whose start the video never
+   * showed. A position one or two moves before the first position seen
+   * extends that game backwards instead of opening a new one.
+   */
+  private extendBack(placement: string, top: number[], time: number, flipped: boolean): 'no' | 'wait' | 'extended' {
+    const game = this.game;
+    const root = game?.parent ? this.games.find(({ id }) => id === game.parent!.gameId) : game;
+    // Only a game with recorded moves is clearly established enough to grow.
+    if (!root || root.parent || !root.moves.length || placement === START) return 'no';
+    const [target, targetTurn] = root.startFen.split(' ');
+    if (target === START || difference(classes(root.startFen), top) > 8) return 'no';
+    const lines: Move[][] = [];
+    for (const turn of ['w', 'b'] as const) {
+      const fen = initialFen(placement, turn, true);
+      if (!fen) continue;
+      for (const first of new Chess(fen).moves({ verbose: true })) {
+        if (first.after.split(' ')[0] === target) {
+          lines.push([first]);
+          continue;
+        }
+        if (difference(classes(first.after), classes(root.startFen)) > 4) continue;
+        for (const second of new Chess(first.after).moves({ verbose: true })) {
+          if (second.after.split(' ')[0] === target) lines.push([first, second]);
+        }
+      }
+    }
+    const fitting = lines.filter(line => root.startTurnKnown === false || fenTurn(line.at(-1)!.after) === targetTurn);
+    const shortest = fitting.filter(line => line.length === Math.min(...fitting.map(({ length }) => length)));
+    if (shortest.length !== 1) return 'no';
+    // A single frame can be a held piece or a cut. Wait for a second reading.
+    if (this.pending?.placement !== placement) {
+      this.pending = { placement, time };
+      return 'wait';
+    }
+    const [line] = shortest;
+    const shift = line.length;
+    if (root.moves.length === 0) root.startTurnKnown = true;
+    root.startFen = line[0].before;
+    root.startVideoTime = time;
+    root.moves.unshift(...line.map(move => ({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: time })));
+    for (const section of this.games) {
+      if (section.parent?.gameId === root.id) section.parent = { ...section.parent, ply: section.parent.ply + shift };
+    }
+    this.turnUnknown.delete(root.id);
+    this.land(root, 0, flipped);
+    return 'extended';
   }
 
   private restore(placement: string, time: number, flipped: boolean, turnHint?: Color, mainTipOnly = false): boolean {
