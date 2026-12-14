@@ -102,6 +102,10 @@ export class GameTracker {
   private deferred: Candidate[] = [];
   private observedBurst?: { anchor: VisionSnapshot['current']; positions: Map<string, number> };
   private pending: { placement: string; time: number } | null = null;
+  // Moves committed from a quick transition reading that no settled reading
+  // has confirmed yet. The next settled reading may still replace them.
+  private provisional = new WeakSet<TrackedGame['moves'][number]>();
+  private transitionReading = false;
 
   seek(): void {
     this.seeking = true;
@@ -116,6 +120,7 @@ export class GameTracker {
 
   read(probabilities: Float32Array, time: number, flipped = false, turnHint?: Color, options: ReadingOptions = {}): boolean {
     const { highlights = [], movingSquares = [], transitionOnly = false } = options;
+    this.transitionReading = transitionOnly;
     const evidence = new Float32Array(64 * CLASSES);
     const top: number[] = [];
     let confident = 0;
@@ -139,6 +144,19 @@ export class GameTracker {
       squareIndex(uci.slice(0, 2)) === (flipped ? 63 - highlight.from : highlight.from) &&
       squareIndex(uci.slice(2, 4)) === (flipped ? 63 - highlight.to : highlight.to));
     const unsettled = movingSquares.map(square => flipped ? 63 - square : square);
+    // A marked move that shares exactly one square with a candidate move
+    // shows a different move from that square, often still in flight.
+    const contradicted = (uci: string, previousUci?: string) => {
+      const from = squareIndex(uci.slice(0, 2));
+      const to = squareIndex(uci.slice(2, 4));
+      return highlights.some(highlight => {
+        const markFrom = flipped ? 63 - highlight.from : highlight.from;
+        const markTo = flipped ? 63 - highlight.to : highlight.to;
+        if (previousUci && squareIndex(previousUci.slice(0, 2)) === markFrom &&
+            squareIndex(previousUci.slice(2, 4)) === markTo) return false;
+        return (markFrom === from) !== (markTo === to);
+      });
+    };
     const placement = placementOf(top);
     const game = this.game;
     const ply = this.current?.ply ?? 0;
@@ -188,11 +206,20 @@ export class GameTracker {
     };
 
     let reachableBurst = false;
+    let markedBurstOnly = false;
     let alternatives: Candidate[] = [];
     const choose = (candidates: Candidate[]): Candidate | undefined => {
       const [best, second] = candidates.sort((a, b) => b.score - a.score);
       if (!best || (second && best.score - second.score < CANDIDATE_MARGIN)) return;
       return best;
+    };
+    // ...d6 exd6 and ...d5 exd6 en passant can leave the same board. When the
+    // close lines all reach one position, take the only one without en passant.
+    const plainLine = (candidates: Candidate[]): Candidate | undefined => {
+      const close = candidates.filter(candidate => candidates[0].score - candidate.score < CANDIDATE_MARGIN);
+      const ends = new Set(close.map(candidate => candidate.line.at(-1)!.after.split(' ')[0]));
+      const plain = close.filter(candidate => !candidate.line.some(move => move.flags.includes('e')));
+      return close.length > 1 && ends.size === 1 && plain.length === 1 ? plain[0] : undefined;
     };
     const rememberAlternatives = (candidates: Candidate[]) => {
       // Only carry a fully considered set forward. Losing one possibility
@@ -234,6 +261,7 @@ export class GameTracker {
         if (likelihood < -10 || likelihood < noChange + 3.5) return [];
         const last = line.at(-1)!;
         const confirmed = matchesHighlight(last.lan);
+        if (!confirmed && contradicted(last.lan, line.at(-2)?.lan ?? (fen === previous ? previousMove?.uci : undefined))) return [];
         if (!confirmed && ((holding && fen === previous) || unsettled.some(i => before[i] !== tiles[i]))) {
           // A moving frame cannot commit a move by itself. A later settled
           // endpoint can corroborate an otherwise exact legal prefix.
@@ -281,7 +309,11 @@ export class GameTracker {
         try {
           const line = uci.map(move => board.move(move));
           const last = line.at(-1)!;
-          const candidate = makeCandidate(line, startFen, classes(last.after))[0];
+          const tiles = classes(last.after);
+          // On a frame that is still moving, only an exact board whose last
+          // move the board itself marks may complete a burst.
+          if (markedBurstOnly && (!matchesHighlight(last.lan) || difference(tiles, top) !== 0)) return;
+          const candidate = makeCandidate(line, startFen, tiles)[0];
           // A shorter line can produce the same placement with a different
           // final move. Keep searching when the visible mark rules it out.
           if (candidate && highlights.length && !matchesHighlight(last.lan)) {
@@ -299,7 +331,7 @@ export class GameTracker {
           return;
         }
       });
-      const best = choose(bursts.candidates);
+      const best = choose(bursts.candidates) ?? plainLine(bursts.candidates);
       if (bursts.exhausted || (!bursts.candidates.length && incompatibleBurst)) {
         reachableBurst = true;
         return;
@@ -312,6 +344,7 @@ export class GameTracker {
       const before = classes(previous);
       const changed = difference(before, top);
       if (confident >= 54 && changed === 0) {
+        if (previousMove && !transitionOnly && !unsettled.length) this.provisional.delete(previousMove);
         this.deferred = [];
         this.observedBurst = undefined;
         if (turnHint && ply === 0 && this.turnUnknown.has(game.id)) {
@@ -341,7 +374,8 @@ export class GameTracker {
         // A frame caught during a capture can look like a different legal
         // move. When the next reading is one move from the position before the
         // latest move, replace that move instead of opening a side line.
-        if (previousMove && ply === game.moves.length && time - previousMove.videoTime <= CORRECTION_SECONDS &&
+        if (previousMove && ply === game.moves.length && !transitionOnly &&
+            (time - previousMove.videoTime <= CORRECTION_SECONDS || this.provisional.has(previousMove)) &&
             !this.games.some(line => line.parent?.gameId === game.id && line.parent.ply >= ply - 1)) {
           const parentFen = game.moves[ply - 2]?.fenAfter ?? game.startFen;
           const correction = explain(parentFen, false, false);
@@ -356,7 +390,11 @@ export class GameTracker {
         this.extendBack(placement, top, time, flipped) : 'no';
       if (back !== 'no') return back === 'extended';
       const settled = !transitionOnly && !unsettled.length && !this.seeking && !holding;
-      const explanation = explain(previous, unknownTurn, true, settled);
+      // A video can cut away before a fast sequence settles. A moving frame
+      // may still finish the sequence when the board marks its last move.
+      markedBurstOnly = !settled && !this.seeking && !holding && highlights.length > 0;
+      const explanation = explain(previous, unknownTurn, true, settled || markedBurstOnly);
+      markedBurstOnly = false;
       if (explanation) return this.advance(game, ply, explanation, time, flipped);
       if (!this.seeking && confident >= 54 && score(before) >= -10 && before.every((tile, i) => at(i, tile) >= -1.6)) {
         this.pending = null;
@@ -401,7 +439,9 @@ export class GameTracker {
     const fen = placement === START ? DEFAULT_POSITION :
       initialFen(placement, guessedTurn, true) ?? initialFen(placement, opposite(guessedTurn), true);
     if (!fen) return false;
-    if (previous && this.pending?.placement !== placement) {
+    // A full starting position is not a plausible misreading, so a cut to a
+    // new game starts it at once. Other positions wait for a second reading.
+    if (previous && placement !== START && this.pending?.placement !== placement) {
       this.pending = { placement, time };
       return false;
     }
@@ -444,7 +484,9 @@ export class GameTracker {
         next = 0;
       }
       if (!destination.moves[next]) {
-        destination.moves.push({ uci: move.lan, san: move.san, fenAfter: move.after, videoTime: moveTime });
+        const recorded = { uci: move.lan, san: move.san, fenAfter: move.after, videoTime: moveTime };
+        destination.moves.push(recorded);
+        if (this.transitionReading) this.provisional.add(recorded);
       }
       next++;
     }

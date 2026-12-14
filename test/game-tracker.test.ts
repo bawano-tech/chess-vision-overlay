@@ -114,8 +114,8 @@ it('starts a new game when a short opening cuts back to the standard position', 
   tracker.read(reading(moves[0].before), 0);
   tracker.read(reading(moves[0].after), 1);
   tracker.read(reading(moves[1].after), 2);
-  expect(tracker.read(reading(moves[0].before), 20)).toBe(false);
-  expect(tracker.read(reading(moves[0].before), 20.125)).toBe(true);
+  // A full starting position cannot be a misreading, so no second look is needed.
+  expect(tracker.read(reading(moves[0].before), 20)).toBe(true);
   expect(tracker.current).toEqual({ gameId: '2', ply: 0 });
   expect(tracker.games[1].startVideoTime).toBe(20);
 });
@@ -257,5 +257,72 @@ describe('tracker corrections', () => {
     expect(tracker.games).toHaveLength(1);
     expect(tracker.games[0].moves.map(move => move.san)).toEqual(moves.slice(6, 9).map(move => move.san));
     expect(tracker.current).toEqual({ gameId: '1', ply: 0 });
+  });
+
+  it.each([false, true])('rejects a move that a different highlighted move contradicts, flipped %s', (flipped) => {
+    const real = new Chess();
+    const fens = [real.fen(), ...['e4', 'e5', 'd4', 'd5', 'dxe5'].map(san => { real.move(san); return real.fen(); })];
+    const ghost = new Chess(fens[5]);
+    ghost.move('d4');
+    const tracker = new GameTracker();
+    fens.forEach((fen, i) => tracker.read(reading(fen, flipped), i, flipped));
+    const display = (index: number) => flipped ? 63 - index : index;
+    // The board already marks d5-e4, the capture still in flight.
+    expect(tracker.read(reading(ghost.fen(), flipped), 5.1, flipped, 'w', {
+      highlights: [{ from: display(27), to: display(36), piece: 'p' }],
+    })).toBe(false);
+    expect(tracker.games[0].moves.map(move => move.san)).toEqual(['e4', 'e5', 'd4', 'd5', 'dxe5']);
+  });
+
+  it('replaces a move taken from a quick reading when the next settled reading comes later', () => {
+    const real = new Chess();
+    const line = ['e4', 'e5', 'd4', 'd5', 'dxe5', 'dxe4'];
+    const fens = [real.fen(), ...line.map(san => { real.move(san); return real.fen(); })];
+    const ghost = new Chess(fens[5]);
+    ghost.move('d4');
+    const tracker = new GameTracker();
+    for (let i = 0; i <= 5; i++) tracker.read(reading(fens[i]), i);
+    expect(tracker.read(reading(ghost.fen()), 5.1, false, undefined, { transitionOnly: true })).toBe(true);
+    expect(tracker.read(reading(fens[6]), 7.5)).toBe(true);
+    expect(tracker.games).toHaveLength(1);
+    expect(tracker.games[0].moves.map(move => move.san)).toEqual(line);
+  });
+
+  it('prefers the line without en passant when two bursts reach the same position', () => {
+    const real = new Chess();
+    const line = ['d4', 'e5', 'dxe5', 'd6', 'exd6', 'Bxd6'];
+    const fens = [real.fen(), ...line.map(san => { real.move(san); return real.fen(); })];
+    const tracker = new GameTracker();
+    for (let i = 0; i <= 3; i++) tracker.read(reading(fens[i]), i);
+    // ...d5 exd6 (en passant) Bxd6 reaches the same board.
+    expect(tracker.read(reading(fens[6]), 5, false, 'w', {
+      highlights: [{ from: 5, to: 19, piece: 'b' }],
+    })).toBe(true);
+    expect(tracker.games[0].moves.map(move => move.san)).toEqual(line);
+  });
+
+  it('completes a marked burst from a moving frame before the video cuts away', () => {
+    const real = new Chess();
+    const line = ['d4', 'e5', 'dxe5', 'd6', 'exd6', 'Bxd6'];
+    const fens = [real.fen(), ...line.map(san => { real.move(san); return real.fen(); })];
+    const tracker = new GameTracker();
+    for (let i = 0; i <= 3; i++) tracker.read(reading(fens[i]), i);
+    // d6 is still flagged as moving, but the board marks f8-d6.
+    expect(tracker.read(reading(fens[6]), 5, false, 'w', {
+      transitionOnly: true, movingSquares: [19], highlights: [{ from: 5, to: 19, piece: 'b' }],
+    })).toBe(true);
+    expect(tracker.games[0].moves.map(move => move.san)).toEqual(line);
+  });
+
+  it('does not complete a burst from a moving frame without a matching mark', () => {
+    const real = new Chess();
+    const line = ['d4', 'e5', 'dxe5', 'd6', 'exd6', 'Bxd6'];
+    const fens = [real.fen(), ...line.map(san => { real.move(san); return real.fen(); })];
+    const tracker = new GameTracker();
+    for (let i = 0; i <= 3; i++) tracker.read(reading(fens[i]), i);
+    expect(tracker.read(reading(fens[6]), 5, false, 'w', {
+      transitionOnly: true, movingSquares: [19], highlights: [{ from: 12, to: 28, piece: 'P' }],
+    })).toBe(false);
+    expect(tracker.games[0].moves).toHaveLength(3);
   });
 });
