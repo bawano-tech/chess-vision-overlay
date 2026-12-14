@@ -42,6 +42,12 @@ export class EngineView {
       : undefined;
     this.container.addEventListener('pointerover', event => { this.pointerRank = rank(event.target); this.updatePreview(); });
     this.container.addEventListener('pointerout', event => { this.pointerRank = rank(event.relatedTarget); this.updatePreview(); });
+    // Chrome can skip pointerout when the pointer jumps from a line to another control; the next pointerover still arrives.
+    document.addEventListener('pointerover', event => {
+      if (this.container.contains(event.target as Node)) return;
+      this.pointerRank = undefined;
+      this.updatePreview();
+    });
     this.container.addEventListener('focusin', event => { this.focusRank = rank(event.target); this.updatePreview(); });
     this.container.addEventListener('focusout', event => { this.focusRank = rank(event.relatedTarget); this.updatePreview(); });
     this.container.addEventListener('click', event => {

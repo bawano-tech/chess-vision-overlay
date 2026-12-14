@@ -15,6 +15,17 @@ export interface PositionNode {
 interface VideoMove extends TrackedMove { ply: number }
 interface MoveRow { number: number; white?: VideoMove; black?: VideoMove }
 
+const STANDARD_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+
+/**
+ * The camera reads a board, not a scoresheet: a game first seen mid-way arrives with move counter 1.
+ * Its real move numbers are known only from the standard start or a counter above 1.
+ */
+export function movesAreNumbered(game: Pick<TrackedGame, 'startFen'>): boolean {
+  const [placement, , , , , fullmove] = game.startFen.split(' ');
+  return placement === STANDARD_PLACEMENT || Number(fullmove || 1) > 1;
+}
+
 export function videoRows(game: TrackedGame): MoveRow[] {
   const [, turn, , , , fullmove] = game.startFen.split(' ');
   const start = (Number(fullmove || 1) - 1) * 2 + Number(turn === 'b');
@@ -43,6 +54,12 @@ export class PanelSession {
 
   get game(): TrackedGame | undefined {
     return this.snapshot?.games.find(game => game.id === this.selectedGame);
+  }
+
+  /** False while the shown game began mid-way, so no move number on screen would be true. */
+  get movesNumbered(): boolean {
+    const main = this.mainGame;
+    return !main || movesAreNumbered(main);
   }
 
   get turnIsProvisional(): boolean {

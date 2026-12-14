@@ -53,6 +53,7 @@ let currentFen = '';
 let currentPosition: ReturnType<typeof readPosition>;
 let engineLines: RenderedLine[] = [];
 let latestLines: EngineInfo[] = [];
+let waitingForTurn = false;
 let flipOverride: boolean | null = null;
 let videoIdentity: string | null = null;
 let gameId: string | undefined;
@@ -154,12 +155,12 @@ function renderEngineStatus(nextStatus: EngineStatus): void {
   element('isolation').textContent = nextStatus.isolated ? 'Yes' : 'No';
   element('engine-build').textContent = nextStatus.state === 'ready' ? nextStatus.build : '—';
   element('engine-threads').textContent = nextStatus.state === 'ready' ? String(nextStatus.threads) : '—';
-  engineView.setNote(analysisNote());
+  if (!waitingForTurn) engineView.setNote(analysisNote());
 }
 
 function renderEngineLines(): void {
   engineLines = latestLines.slice(0, settings.engineLines)
-    .map(info => ({ info, moves: sanLine(currentFen, info.pv) }));
+    .map(info => ({ info, moves: sanLine(currentFen, info.pv, session.movesNumbered) }));
   engineView.update(engineLines, currentPosition?.turn === 'black');
   renderArrows();
 }
@@ -168,6 +169,7 @@ const engine = new EngineClient(result => {
   if ('status' in result) renderEngineStatus(result.status);
   if ('metric' in result) metric(result.metric, result.ms);
   if ('lines' in result) {
+    if (waitingForTurn) return;
     latestLines = result.lines;
     renderEngineLines();
     if (mock) window.dispatchEvent(new CustomEvent('cbv:panel-depth', { detail: {
@@ -176,13 +178,18 @@ const engine = new EngineClient(result => {
   }
 });
 
+/** Shown instead of an evaluation while the first position's side to move is still a guess. */
+const TURN_NOTE = 'Evaluation starts after the next move';
+
 function resetAnalysis(keepEvaluation: boolean): void {
   engineLines = [];
   latestLines = [];
   renderArrows();
   const position = currentPosition;
   const over = position?.isEnd();
-  if (position && over) {
+  if (position && waitingForTurn) {
+    engineView.reset(TURN_NOTE);
+  } else if (position && over) {
     const mate = position.isCheckmate();
     const whiteWins = position.turn === 'black';
     engineView.reset(mate ? 'Checkmate' : 'Drawn position', {
@@ -235,9 +242,17 @@ function render(receivedAt?: number): void {
     const changedFen = currentFen !== (node?.fen ?? '');
     currentFen = node?.fen ?? '';
     currentPosition = readPosition(currentFen);
+    waitingForTurn = session.turnIsProvisional && !exploring;
     if (changedFen || videoChanged) resetAnalysis(!videoChanged);
   }
-  engine.analyse(snapshot && node && currentPosition ? {
+  // A mid-game start can show the wrong side to move until a move is seen; an evaluation then would be a guess.
+  const waiting = session.turnIsProvisional && !exploring;
+  if (waiting !== waitingForTurn) {
+    waitingForTurn = waiting;
+    resetAnalysis(false);
+  }
+  engineView.showBar(settings.showEvalBar && !waitingForTurn);
+  engine.analyse(snapshot && node && currentPosition && !waitingForTurn ? {
     tabId: mock ? -1 : snapshot.tabId, videoId: snapshot.videoId, fen: currentFen, exploring, terminal: currentPosition.isEnd(),
   } : null);
   if (node && (boardPositionKey !== key || !board)) {
@@ -278,7 +293,7 @@ function applySettings(value: ExtensionSettings): void {
   document.documentElement.dataset.theme = value.uiTheme;
   boardHost.dataset.board = value.boardTheme;
   boardHost.dataset.pieces = value.pieceSet;
-  engineView.showBar(value.showEvalBar);
+  engineView.showBar(value.showEvalBar && !waitingForTurn);
   arrowsToggle.setAttribute('aria-pressed', String(value.arrowsOnVideo));
   if (linesChanged) renderEngineLines();
   else renderArrows();
@@ -331,6 +346,7 @@ if (mock) {
     send = startMockVision(receive, {
       tickMs: Math.max(100, Number(args.get('tickMs')) || 1800),
       startPly: Math.floor(Number(args.get('ply')) || 0),
+      midgamePlies: Math.floor(Number(args.get('midgame')) || 0),
     });
   });
 } else {

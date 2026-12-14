@@ -694,3 +694,25 @@ test('drags a piece to explore after the board moves and returns to the video', 
   await expect(page.locator('#video-list [aria-current]')).toHaveAccessibleName('d6');
   await expect(page.locator('cg-board')).toBeVisible();
 });
+
+test('waits for a move before evaluating a game first seen mid-way, and invents no move numbers', async () => {
+  await launch();
+  // The video starts after 10…cxb5 of the Opera Game; the camera sees no move counter.
+  const { page, errors } = await panel(360, '?mock=1&midgame=20&tickMs=5000');
+  await expect(page.locator('#turn')).toHaveText('Side to move not confirmed yet');
+  await expect(page.locator('#engine-note')).toHaveText('Evaluation starts after the next move');
+  await page.waitForTimeout(2500);
+  await expect(page.locator('#evaluation')).toHaveText('—');
+  await expect(page.locator('#eval-bar')).toHaveAttribute('data-hide-fill', '');
+  await expect(page.locator('#lines .pv')).toHaveCount(0);
+  await expect(page.locator('#engine-stats')).toHaveText('');
+
+  await expect(page.locator('#turn')).toHaveText('Black to move', { timeout: 8000 });
+  await expect(page.locator('#video-list').getByRole('button', { name: 'Bxb5+', exact: false })).toBeVisible();
+  await expect(page.locator('#video-list .move-number').first()).toHaveText('');
+  await expect(page.locator('#engine-stats')).toHaveText(/Depth \d+/, { timeout: 15_000 });
+  await expect(page.locator('#evaluation')).not.toHaveText('—');
+  await expect(page.locator('#eval-bar')).not.toHaveAttribute('data-hide-fill');
+  for (const moves of await page.locator('#lines .pv-moves').allTextContents()) expect(moves).not.toMatch(/\d+\.|…/);
+  expect(errors).toEqual([]);
+});

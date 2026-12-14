@@ -1,6 +1,6 @@
 import type { TrackedGame } from '../shared/contracts';
 import type { PanelSession, PositionNode } from './session';
-import { videoRows } from './session';
+import { movesAreNumbered, videoRows } from './session';
 
 function moveButton(label: string, className: string, action: () => void): HTMLButtonElement {
   const button = document.createElement('button');
@@ -11,7 +11,8 @@ function moveButton(label: string, className: string, action: () => void): HTMLB
   return button;
 }
 
-function numberedMove(number: number, side: 'white' | 'black', san: string): string {
+function numberedMove(number: number, side: 'white' | 'black', san: string, numbered: boolean): string {
+  if (!numbered) return san;
   return side === 'white' ? `${number}. ${san}` : `${number}…${san}`;
 }
 
@@ -95,6 +96,7 @@ export class MovesView {
   }
 
   private videoHistory(main: TrackedGame, lines: TrackedGame[]): HTMLElement[] {
+    const numbered = movesAreNumbered(main);
     const branches = new Map<string, TrackedGame[]>();
     for (const line of lines) {
       const { gameId, ply } = line.parent!;
@@ -117,7 +119,7 @@ export class MovesView {
           for (const side of ['white', 'black'] as const) {
             const move = row[side];
             if (!move) continue;
-            const notation = numberedMove(row.number, side, move.san);
+            const notation = numberedMove(row.number, side, move.san, numbered);
             element.append(this.videoMove(notation, line.id, move.ply, move.videoTime));
             appendLines(element, line.id, move.ply, notation);
           }
@@ -134,7 +136,7 @@ export class MovesView {
       element.className = 'move-row';
       const number = document.createElement('span');
       number.className = 'move-number';
-      number.textContent = `${row.number}.`;
+      number.textContent = numbered ? `${row.number}.` : '';
       element.append(number);
       for (const side of ['white', 'black'] as const) {
         const move = row[side];
@@ -142,7 +144,7 @@ export class MovesView {
         const button = this.videoMove(move.san, main.id, move.ply, move.videoTime);
         button.dataset.side = side;
         element.append(button);
-        appendLines(element, main.id, move.ply, numberedMove(row.number, side, move.san));
+        appendLines(element, main.id, move.ply, numberedMove(row.number, side, move.san, numbered));
       }
       if (index === 0 && !element.querySelector('.video-line')) element.classList.add('opening-row');
       return element;
