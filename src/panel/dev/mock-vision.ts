@@ -2,7 +2,7 @@ import { makeFen } from 'chessops/fen';
 import { parsePgn, startingPosition } from 'chessops/pgn';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
-import { playUci } from '../chess';
+import { playUci, readPosition } from '../chess';
 import type { TrackedGame, VideoCommand, VisionSnapshot } from '../../shared/contracts';
 
 // Public-domain historical game scores. See THIRD_PARTY.md.
@@ -41,11 +41,23 @@ function trackedGame(id: string, pgn: string, startVideoTime: number, flipped: b
   return { id, startFen, startVideoTime, flipped, moves: history };
 }
 
+/** The game as the camera sees it when the video starts after `plies` moves: counter 1, side to move unconfirmed. */
+function seenMidway(game: TrackedGame, plies: number): TrackedGame {
+  const startFen = game.moves[plies - 1].fenAfter.replace(/ \d+ \d+$/, ' 0 1');
+  const position = readPosition(startFen)!;
+  const moves = game.moves.slice(plies).map(move => {
+    const next = playUci(position, makeUci(parseSan(position, move.san)!))!;
+    return { ...move, uci: next.uci, fenAfter: next.fen, videoTime: move.videoTime - plies * secondsPerMove };
+  });
+  return { ...game, startFen, moves };
+}
+
 export function startMockVision(
   receive: (snapshot: VisionSnapshot) => void,
-  { tickMs = 1800, startPly = 0 }: { tickMs?: number; startPly?: number } = {},
+  { tickMs = 1800, startPly = 0, midgamePlies = 0 }: { tickMs?: number; startPly?: number; midgamePlies?: number } = {},
 ): (command: VideoCommand) => void {
-  const games = [trackedGame('opera', opera, 0, false), trackedGame('evergreen', evergreen, 90, true)];
+  const opening = trackedGame('opera', opera, 0, false);
+  const games = [midgamePlies > 0 ? seenMidway(opening, midgamePlies) : opening, trackedGame('evergreen', evergreen, 90, true)];
   const seen = new Map<number, number>();
   let index = 0;
   let ply = Math.max(0, Math.min(games[0].moves.length, startPly));
@@ -61,6 +73,7 @@ export function startMockVision(
       videoTime: game.moves[ply - 1]?.videoTime ?? game.startVideoTime,
       games: games.filter((_, n) => seen.has(n)).map(known => ({
         ...known, moves: known.moves.slice(0, seen.get(games.indexOf(known))),
+        ...(midgamePlies > 0 && known === games[0] ? { startTurnKnown: (seen.get(0) ?? 0) > 0 } : {}),
       })),
       perf: { samplesPerSecond: 4, pageMsPerSample: 0.6, boardMs: 1.2, classifyMs: 3.4, latencyMs: 146 },
     });

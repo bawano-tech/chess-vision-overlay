@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OVERLAY_BUDGET, parseInfo, searchThreads, UciSearch } from '../src/engine/uci';
-import { PanelSession, videoRows } from '../src/panel/session';
+import { sanLine } from '../src/panel/chess';
+import { movesAreNumbered, PanelSession, videoRows } from '../src/panel/session';
 import type { VisionSnapshot } from '../src/shared/contracts';
 
 const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -145,4 +146,32 @@ it('shows turn uncertainty on the unresolved video start until it is confirmed',
   expect(session.turnIsProvisional).toBe(false);
   session.receive(snapshot(1));
   expect(session.turnIsProvisional).toBe(false);
+});
+
+describe('move numbers for a game first seen mid-way', () => {
+  // The camera reads a board, not a scoresheet, so a game first seen at move 15 arrives as "move 1".
+  const midGame = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1';
+
+  it('knows the numbers only from the standard start or a real move counter', () => {
+    expect(movesAreNumbered({ startFen })).toBe(true);
+    expect(movesAreNumbered({ startFen: afterE4.replace(/ 1$/, ' 22') })).toBe(true);
+    expect(movesAreNumbered({ startFen: midGame })).toBe(false);
+  });
+
+  it('reports unknown numbers for the whole session, including exploration', () => {
+    const session = new PanelSession();
+    const film = snapshot(0);
+    film.games[0].startFen = midGame;
+    session.receive(film);
+    expect(session.movesNumbered).toBe(false);
+    session.receive(snapshot(1));
+    expect(session.movesNumbered).toBe(true);
+  });
+
+  it('writes engine lines without invented numbers', () => {
+    expect(sanLine(midGame, ['d2d3', 'f8c5', 'c2c3'], false).map(move => move.label))
+      .toEqual(['d3', 'Bc5', 'c3']);
+    expect(sanLine(afterE4, ['e7e5', 'g1f3'], true).map(move => move.label))
+      .toEqual(['1… e5', '2. Nf3']);
+  });
 });

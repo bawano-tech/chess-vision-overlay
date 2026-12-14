@@ -20,7 +20,7 @@ export function playUci(position: Chess, uci: string) {
   return { san, uci: displayUci, fen: makeFen(position.toSetup()) };
 }
 
-export function sanLine(fen: string, moves: string[]) {
+export function sanLine(fen: string, moves: string[], numbered = true) {
   const position = readPosition(fen);
   if (!position) return [];
   let ply = (position.fullmoves - 1) * 2 + Number(position.turn === 'black');
@@ -29,7 +29,7 @@ export function sanLine(fen: string, moves: string[]) {
     const next = playUci(position, move);
     if (!next) break;
     const number = Math.floor(ply / 2) + 1;
-    const prefix = ply % 2 === 0 ? `${number}. ` : line.length === 0 ? `${number}… ` : '';
+    const prefix = !numbered ? '' : ply % 2 === 0 ? `${number}. ` : line.length === 0 ? `${number}… ` : '';
     line.push({ ...next, label: prefix + next.san });
     ply++;
   }
