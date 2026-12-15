@@ -193,7 +193,7 @@ function resetAnalysis(keepEvaluation: boolean): void {
     const mate = position.isCheckmate();
     const whiteWins = position.turn === 'black';
     engineView.reset(mate ? 'Checkmate' : 'Drawn position', {
-      text: mate ? (whiteWins ? 'M0' : '−M0') : '0.00',
+      text: mate ? (whiteWins ? '1-0' : '0-1') : '½-½',
       whitePercent: mate ? (whiteWins ? 100 : 0) : 50,
     });
   } else {

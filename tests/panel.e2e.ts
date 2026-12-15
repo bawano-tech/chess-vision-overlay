@@ -463,7 +463,7 @@ test('requests the active tab snapshot and relays seek to its top frame', async 
     await expect(page.locator('#board')).toHaveClass(/orientation-black/);
     await expect(page.locator('#variation-tree [aria-current]')).toHaveCount(0);
     const evaluation = page.locator('#evaluation');
-    await expect(evaluation).toHaveText('−M0');
+    await expect(evaluation).toHaveText('0-1');
     const bar = (await page.locator('#eval-bar').boundingBox())!;
     const bottomScore = (await evaluation.boundingBox())!;
     expect(bar.y + bar.height - (bottomScore.y + bottomScore.height)).toBeLessThan(12);
@@ -487,7 +487,7 @@ for (const width of [320, 520]) {
     const evaluation = page.locator('#evaluation');
     const fill = page.locator('#eval-white');
     await expect(board).toBeVisible();
-    await expect(evaluation).toHaveText('M0');
+    await expect(evaluation).toHaveText('1-0');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const boardBox = (await board.boundingBox())!;
     const barBox = (await bar.boundingBox())!;
