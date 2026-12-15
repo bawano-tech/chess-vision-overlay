@@ -17,7 +17,7 @@ The board appears at 0:02 and shows the starting position for three seconds befo
 
 On Légal's Mate, 5.Nxe5 settles at 0:29 and 5…Bxd1 at 0:32. Stockfish 17.1 Lite at depth 18 scores the first position +1.71 for White and the second as mate in two for White. The extension can supply the evaluation during the recording.
 
-The MP4s are in `/home/sharif/work/data/cbv-capture/youtube/`. The plain-text upload copy is in its `out/` subdirectory as `youtube-legals-mate.txt` and `youtube-opera-game.txt`. The first line is the YouTube title and the paragraphs after the first blank line are the description.
+The MP4s are in the capture output folder. The plain-text upload copy is in its `out/` subdirectory as `youtube-legals-mate.txt` and `youtube-opera-game.txt`. The first line is the YouTube title and the paragraphs after the first blank line are the description.
 
 ## Extension verification
 
@@ -46,7 +46,7 @@ python3 -m venv .venv
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/bench/out/browsers"
 npx playwright install chromium
 
-assets=/home/sharif/work/data/cbv-capture
+assets=<assets dir>
 timeout -k 10 600 .venv/bin/python tools/capture/render-youtube.py \
   tools/capture/games/legals-mate.pgn --assets "$assets" \
   --description-hook 'Follow the game in Chess Board Vision to see the evaluation swing to forced mate after Black takes the queen.'

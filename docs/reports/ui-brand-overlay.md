@@ -75,7 +75,7 @@ The 96 unit tests include live detection, the no-capture check, and the engine b
 npm run test
 npx tsc --noEmit
 npm run build
-python3 /home/sharif/work/data/cbv-ui-assets/check_brand.py dist src
+python3 check_brand.py dist src
 CBV_PANEL_SCREENSHOTS=docs/reports/ui-brand-overlay npx playwright test -c playwright.panel.config.ts
 npm run bench -- --suite smoke --trace
 CBV_BENCH_OVERLAY=1 npm run bench -- --suite smoke --trace
