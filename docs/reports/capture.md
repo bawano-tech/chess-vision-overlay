@@ -26,7 +26,7 @@ timeout 85 xvfb-run -a -s '-screen 0 1920x1080x24' node tools/capture/record.mjs
 Pass the take directory printed by the recorder to the exporter:
 
 ```bash
-.venv/bin/python tools/capture/export.py path/to/take /home/sharif/work/data/cbv-capture
+.venv/bin/python tools/capture/export.py path/to/take <assets dir>
 ```
 
 The generated replay is `bench/out/videos/demo-replay.mp4` and its frame-aligned move truth is beside it. The capture intermediates are under `bench/out/capture`. The two CDP screencasts share a wall clock and FFmpeg composites them left to right with frame holds at missing sample times. The 1920 × 1080 raw deliverable takes precedence over the style guide’s 1280 × 720 recording default. Store framing removes an unused strip of the video to retain the board, title and full panel at the 1280 × 800 aspect ratio.
@@ -51,7 +51,7 @@ The software-rendered capture delivered 338 video and 170 panel screencast sampl
 
 ## Output inventory
 
-Files are in `/home/sharif/work/data/cbv-capture/out/`. The README clips are cut at 00:19.00 (blunder), 00:25.00 (arrows) and 00:34.75 (Explore). The GIFs loop and each is under 8 MB.
+Files are in `<assets dir>/out/`. The README clips are cut at 00:19.00 (blunder), 00:25.00 (arrows) and 00:34.75 (Explore). The GIFs loop and each is under 8 MB.
 
 | File | Dimensions | Duration and rate | Size in bytes |
 | --- | ---: | --- | ---: |
