@@ -21,6 +21,17 @@
 - **Runs on your computer.** No account, no server, no data collected.
 - **For watching, not playing.** It works only on recorded YouTube videos. It never runs on sites where people play, and it does not analyse live streams.
 
+<p align="center">
+  <img alt="The engine's best moves drawn as arrows on the video's board while the panel follows the game" src="docs/readme/gif-arrows.gif" width="100%">
+</p>
+
+<p align="center">
+  <img alt="The evaluation swings from +1.78 to mate in 2 after Black takes the queen" src="docs/readme/gif-blunder.gif" width="49%">
+  <img alt="Playing Bxf7+ on the panel board, then pressing Back to video" src="docs/readme/gif-explore.gif" width="49%">
+</p>
+
+To try it, open one of our demo videos after you install: [Légal's Mate](https://youtu.be/SXuWRSiOAhU) or [the Opera Game](https://youtu.be/NSAYXkg3uCE).
+
 If this helps you enjoy chess videos, a star on this page helps other chess fans find it.
 
 ## Install
