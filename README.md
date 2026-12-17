@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <!-- Install badge: add the Chrome Web Store link once the listing is live. -->
+  <a href="https://chromewebstore.google.com/detail/chess-board-vision/pjccngjlcjgehhombnhacnmiijdiehmb"><img alt="Install from the Chrome Web Store" src="https://img.shields.io/badge/Chrome_Web_Store-install-0099FF?style=flat-square&logo=googlechrome&logoColor=white&labelColor=0B1221"></a>
   <a href="https://github.com/bawano-tech/chess-vision-overlay/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/bawano-tech/chess-vision-overlay?style=flat-square&logo=github&logoColor=white&labelColor=0B1221&color=0099FF"></a>
   <a href="LICENSE"><img alt="Licence GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-64748B?style=flat-square&labelColor=0B1221"></a>
   <a href="https://stockfishchess.org/"><img alt="Powered by Stockfish" src="https://img.shields.io/badge/powered_by-Stockfish-22D3EE?style=flat-square&labelColor=0B1221"></a>
@@ -36,7 +36,9 @@ If this helps you enjoy chess videos, a star on this page helps other chess fans
 
 ## Install
 
-The Chrome Web Store listing is on its way. Until then you can build it yourself:
+Install it free from the [Chrome Web Store](https://chromewebstore.google.com/detail/chess-board-vision/pjccngjlcjgehhombnhacnmiijdiehmb).
+
+To build it yourself instead:
 
 1. Install [Node.js](https://nodejs.org/) 24 or newer.
 2. Run `npm ci` and then `npm run build` in this folder.
